@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:xterm/src/ui/input_map.dart';
 import 'package:xterm/xterm.dart';
 
+import 'context_menu.dart';
 import 'prefs.dart';
 import 'strings.dart';
 import 'terminal_input.dart';
@@ -36,6 +37,10 @@ String get appKeys => isMac ? 'Cmd+' : 'Ctrl+Shift+';
 
 /// Cmd+H menyembunyikan aplikasi di Mac, jadi daftar host tetap memakai Shift.
 String get hostKeys => isMac ? 'Cmd+Shift+H' : 'Ctrl+Shift+H';
+
+String get splitRightKeys => isMac ? 'Cmd+D' : 'Ctrl+Shift+D';
+String get splitDownKeys => isMac ? 'Cmd+Shift+D' : 'Ctrl+Shift+E';
+String get movePaneKeys => '${isMac ? 'Cmd+Option' : 'Ctrl+Shift'}+←↑↓→';
 
 /// Keadaan tombol Ctrl dan Alt di layar sentuh.
 enum Sticky { off, once, locked }
@@ -82,6 +87,9 @@ abstract class Session extends ChangeNotifier {
 
   bool _closed = false;
   bool get closed => _closed;
+
+  /// Apakah program atau koneksi di sesi ini masih aktif berjalan.
+  bool get isBusy => false;
 
   /// Tab dengan id yang sama diberi nomor urut.
   String get id;
@@ -275,6 +283,9 @@ class SshSession extends Session {
   String get id => host.id;
 
   @override
+  bool get isBusy => status == SessionStatus.connected;
+
+  @override
   String label(Strings tr) => host.label;
 
   @override
@@ -459,6 +470,11 @@ class TerminalPane extends StatefulWidget {
     required this.onAppKey,
     required this.onEdit,
     required this.onClose,
+    this.autofocus = true,
+    this.onFocus,
+    this.onSplitRight,
+    this.onSplitDown,
+    this.onClosePane,
   });
 
   final Session session;
@@ -467,6 +483,11 @@ class TerminalPane extends StatefulWidget {
   /// Pintasan aplikasi. Diperiksa sebelum tombol dikirim ke server.
   final KeyEventResult Function(KeyEvent) onAppKey;
   final VoidCallback onEdit, onClose;
+  final bool autofocus;
+  final VoidCallback? onFocus;
+  final VoidCallback? onSplitRight;
+  final VoidCallback? onSplitDown;
+  final VoidCallback? onClosePane;
 
   @override
   State<TerminalPane> createState() => _TerminalPaneState();
@@ -477,6 +498,7 @@ class _TerminalPaneState extends State<TerminalPane> {
   double? _startDistance;
   double _startFont = 0;
   PointerDownEvent? _down;
+  bool _menuOpen = false;
 
   Session get _s => widget.session;
 
@@ -489,6 +511,7 @@ class _TerminalPaneState extends State<TerminalPane> {
 
   @override
   void dispose() {
+    if (_menuOpen) dismissFastContextMenu();
     _s.input.composing.removeListener(_placeInput);
     super.dispose();
   }
@@ -519,31 +542,63 @@ class _TerminalPaneState extends State<TerminalPane> {
     _startDistance = null;
   }
 
-  Future<void> _menu(TapUpDetails details) async {
-    final box = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final p = box.globalToLocal(details.globalPosition);
+  void _menu(Offset position) {
     final hasSelection = _s.controller.selection != null;
-    await showMenu<void>(
+    final tr = context.tr;
+    _menuOpen = true;
+    showFastContextMenu(
       context: context,
-      position: RelativeRect.fromSize(p & Size.zero, box.size),
+      position: position,
+      onDismiss: () => _menuOpen = false,
       items: [
-        PopupMenuItem(
+        ContextMenuItem(
+          label: tr.copy,
+          icon: Icons.copy,
+          shortcut: '${appKeys}C',
           enabled: hasSelection,
-          onTap: _s.copy,
-          child: _MenuRow(Icons.copy, context.tr.copy, '${appKeys}C'),
+          onTap: () => unawaited(_s.copy()),
         ),
-        PopupMenuItem(
+        ContextMenuItem(
+          label: tr.paste,
+          icon: Icons.paste,
+          shortcut: '${appKeys}V',
           enabled: _s.status == SessionStatus.connected,
-          onTap: _s.paste,
-          child: _MenuRow(Icons.paste, context.tr.paste, '${appKeys}V'),
+          onTap: () => unawaited(_s.paste()),
         ),
-        PopupMenuItem(
+        ContextMenuItem(
+          label: tr.selectAll,
+          icon: Icons.select_all,
           onTap: _s.selectAll,
-          child: _MenuRow(Icons.select_all, context.tr.selectAll, ''),
         ),
+        if (widget.onSplitRight != null || widget.onSplitDown != null) ...[
+          const ContextMenuDivider(),
+          if (widget.onSplitRight != null)
+            ContextMenuItem(
+              label: tr.splitRight,
+              icon: Icons.vertical_split_outlined,
+              shortcut: splitRightKeys,
+              onTap: widget.onSplitRight,
+            ),
+          if (widget.onSplitDown != null)
+            ContextMenuItem(
+              label: tr.splitDown,
+              icon: Icons.horizontal_split_outlined,
+              shortcut: splitDownKeys,
+              onTap: widget.onSplitDown,
+            ),
+        ],
+        if (widget.onClosePane != null) ...[
+          const ContextMenuDivider(),
+          ContextMenuItem(
+            label: tr.closePane,
+            icon: Icons.close,
+            shortcut: '${appKeys}W',
+            danger: true,
+            onTap: widget.onClosePane,
+          ),
+        ],
       ],
     );
-    if (mounted) _s.focus.requestFocus();
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -610,75 +665,81 @@ class _TerminalPaneState extends State<TerminalPane> {
     listenable: Listenable.merge([_s, widget.prefs]),
     builder: (context, _) {
       final theme = terminalThemes[widget.prefs.terminalTheme]!;
-      return Column(
-        children: [
-          Expanded(
-            child: ColoredBox(
-              color: theme.background,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Listener(
-                    onPointerDown: (e) {
-                      if (e.kind != PointerDeviceKind.touch) return;
-                      _fingers[e.pointer] = e.position;
-                      _down = _fingers.length == 1 ? e : null;
-                      _pinch();
-                    },
-                    onPointerMove: (e) {
-                      if (!_fingers.containsKey(e.pointer)) return;
-                      _fingers[e.pointer] = e.position;
-                      _pinch();
-                    },
-                    onPointerUp: (e) {
-                      _lift(e.pointer);
-                      _tapped(e);
-                    },
-                    onPointerCancel: (e) => _lift(e.pointer),
-                    child: TerminalView(
-                      _s.terminal,
-                      key: _s.view,
-                      controller: _s.controller,
-                      focusNode: _s.focus,
-                      autofocus: true,
-                      theme: theme,
-                      padding: const EdgeInsets.all(8),
-                      scrollController: _s.scroll,
-                      // Teks masuk lewat TerminalInput.
-                      hardwareKeyboardOnly: true,
-                      textStyle: TerminalStyle(
-                        fontFamily: 'monospace',
-                        fontSize: widget.prefs.fontSize,
+      return Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => widget.onFocus?.call(),
+        child: Column(
+          children: [
+            Expanded(
+              child: ColoredBox(
+                color: theme.background,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Listener(
+                      onPointerDown: (e) {
+                        if (e.kind != PointerDeviceKind.touch) return;
+                        _fingers[e.pointer] = e.position;
+                        _down = _fingers.length == 1 ? e : null;
+                        _pinch();
+                      },
+                      onPointerMove: (e) {
+                        if (!_fingers.containsKey(e.pointer)) return;
+                        _fingers[e.pointer] = e.position;
+                        _pinch();
+                      },
+                      onPointerUp: (e) {
+                        _lift(e.pointer);
+                        _tapped(e);
+                      },
+                      onPointerCancel: (e) => _lift(e.pointer),
+                      child: RepaintBoundary(
+                        child: TerminalView(
+                          _s.terminal,
+                          key: _s.view,
+                          controller: _s.controller,
+                          focusNode: _s.focus,
+                          autofocus: widget.autofocus,
+                          theme: theme,
+                          padding: const EdgeInsets.all(8),
+                          scrollController: _s.scroll,
+                          // Teks masuk lewat TerminalInput.
+                          hardwareKeyboardOnly: true,
+                          textStyle: TerminalStyle(
+                            fontFamily: 'monospace',
+                            fontSize: widget.prefs.fontSize,
+                          ),
+                          onSecondaryTapDown: (d, _) => _menu(d.globalPosition),
+                          // Bawaan xterm mengambil Ctrl+A dan Ctrl+V, padahal
+                          // dipakai di shell.
+                          shortcuts: const {},
+                          onKeyEvent: _onKey,
+                        ),
                       ),
-                      onSecondaryTapUp: (d, _) => _menu(d),
-                      // Bawaan xterm mengambil Ctrl+A dan Ctrl+V, padahal
-                      // dipakai di shell.
-                      shortcuts: const {},
-                      onKeyEvent: _onKey,
                     ),
-                  ),
-                  _Composing(_s),
-                  if (isTouch)
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: _SelectionBar(_s),
-                    ),
-                  // Terminal lokal siap seketika, jadi tidak perlu layar tunggu.
-                  if (_s.status == SessionStatus.connecting &&
-                          _s is SshSession ||
-                      _s.status == SessionStatus.failed)
-                    _StatusCard(
-                      _s,
-                      onEdit: widget.onEdit,
-                      onClose: widget.onClose,
-                    ),
-                ],
+                    _Composing(_s),
+                    if (isTouch)
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: _SelectionBar(_s),
+                      ),
+                    // Terminal lokal siap seketika, jadi tidak perlu layar tunggu.
+                    if (_s.status == SessionStatus.connecting &&
+                            _s is SshSession ||
+                        _s.status == SessionStatus.failed)
+                      _StatusCard(
+                        _s,
+                        onEdit: widget.onEdit,
+                        onClose: widget.onClose,
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
-          if (_s.status == SessionStatus.ended)
-            _EndedBar(_s, onClose: widget.onClose),
-        ],
+            if (_s.status == SessionStatus.ended)
+              _EndedBar(_s, onClose: widget.onClose),
+          ],
+        ),
       );
     },
   );
@@ -704,28 +765,6 @@ class _Composing extends StatelessWidget {
               ),
             ),
           ),
-  );
-}
-
-class _MenuRow extends StatelessWidget {
-  const _MenuRow(this.icon, this.label, this.shortcut);
-  final IconData icon;
-  final String label, shortcut;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    spacing: 12,
-    children: [
-      Icon(icon, size: 20),
-      Expanded(child: Text(label)),
-      Text(
-        shortcut,
-        style: TextStyle(
-          fontSize: 12,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
-    ],
   );
 }
 

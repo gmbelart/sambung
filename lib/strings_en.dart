@@ -135,7 +135,7 @@ class StringsEn extends Strings {
       'Set up a screen lock or fingerprint in your phone settings first.';
   @override
   String get keyringUnavailable =>
-      'The keyring on this computer is locked or not available.';
+      'Secure storage on this computer is locked or not available.';
 
   // Recovery key.
   @override
@@ -398,6 +398,45 @@ class StringsEn extends Strings {
   String get sessionMenu => 'Session menu';
   @override
   String get duplicateSession => 'Duplicate session';
+  @override
+  String get duplicateTab => 'Duplicate tab';
+  @override
+  String get splitLayout => 'Split layout';
+  @override
+  String get splitRight => 'Split right';
+  @override
+  String get splitDown => 'Split down';
+  @override
+  String get layoutTwoSideBySide => '2 panels (side by side)';
+  @override
+  String get layoutTwoTopBottom => '2 panels (top & bottom)';
+  @override
+  String get layoutThreePanels => '3 panels';
+  @override
+  String get layoutFourGrid => '4 panels (2×2)';
+  @override
+  String get closePane => 'Close pane';
+  @override
+  String get switchPane => 'Switch pane';
+  @override
+  String get closeOthers => 'Close others';
+  @override
+  String get closeToRight => 'Close to the right';
+  @override
+  String get closeToLeft => 'Close to the left';
+  @override
+  String get closeAll => 'Close all';
+  @override
+  String get closeRunningTitle => 'Close running session?';
+  @override
+  String get closeWindowTitle => 'Close Sambung?';
+  @override
+  String closeSessionWarning(String name) =>
+      'A program or connection is still running in $name.';
+  @override
+  String closeSessionsWarning(int n) => n == 1
+      ? '1 session still has a running program or connection.'
+      : '$n sessions still have running programs or connections.';
   @override
   String get saveHost => 'Save host';
   @override

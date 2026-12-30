@@ -3,6 +3,22 @@
 Version numbers follow `major.minor.patch`, for example 1.2.3. The newest
 version is always at the top.
 
+## 1.4.0
+
+- Remember the vault on Windows (Credential Manager) and Mac (Keychain) so you
+  do not need to re-type the master password every time you open the app.
+- Ask for confirmation before closing the app window, a tab, or a split pane
+  when a local foreground program or an SSH connection is still running.
+- Split tabs into multiple terminal panes: side-by-side, top-and-bottom,
+  3-panel, 2×2 grid, or arbitrary nested splits, with draggable dividers,
+  preset layout button, pane context menu items, and keyboard shortcuts to
+  split and move focus between panes.
+- Add a tab right-click menu with options to duplicate the tab, edit or save
+  the host, close, close others, close to the right, close to the left, and
+  close all. Also add Close others and Close all to the mobile session menu.
+- Open the terminal right-click menu right away when pressing the mouse button,
+  without dropping terminal focus.
+
 ## 1.0.0
 
 First release, for Ubuntu, Windows, Mac and Android.

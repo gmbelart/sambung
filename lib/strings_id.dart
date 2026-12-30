@@ -133,7 +133,7 @@ class StringsId extends Strings {
       'Aktifkan dulu kunci layar atau sidik jari di pengaturan HP.';
   @override
   String get keyringUnavailable =>
-      'Keyring komputer ini terkunci atau tidak tersedia.';
+      'Penyimpanan aman di komputer ini terkunci atau tidak tersedia.';
 
   // Recovery key.
   @override
@@ -395,6 +395,44 @@ class StringsId extends Strings {
   String get sessionMenu => 'Menu sesi';
   @override
   String get duplicateSession => 'Duplikat sesi';
+  @override
+  String get duplicateTab => 'Duplikat tab';
+  @override
+  String get splitLayout => 'Susunan panel';
+  @override
+  String get splitRight => 'Bagi ke kanan';
+  @override
+  String get splitDown => 'Bagi ke bawah';
+  @override
+  String get layoutTwoSideBySide => '2 panel (kanan-kiri)';
+  @override
+  String get layoutTwoTopBottom => '2 panel (atas-bawah)';
+  @override
+  String get layoutThreePanels => '3 panel';
+  @override
+  String get layoutFourGrid => '4 panel (2×2)';
+  @override
+  String get closePane => 'Tutup panel';
+  @override
+  String get switchPane => 'Pindah panel';
+  @override
+  String get closeOthers => 'Tutup lainnya';
+  @override
+  String get closeToRight => 'Tutup di sebelah kanan';
+  @override
+  String get closeToLeft => 'Tutup di sebelah kiri';
+  @override
+  String get closeAll => 'Tutup semua';
+  @override
+  String get closeRunningTitle => 'Tutup sesi yang masih berjalan?';
+  @override
+  String get closeWindowTitle => 'Tutup Sambung?';
+  @override
+  String closeSessionWarning(String name) =>
+      'Program atau koneksi masih berjalan di $name.';
+  @override
+  String closeSessionsWarning(int n) =>
+      '$n sesi masih memiliki program atau koneksi yang berjalan.';
   @override
   String get saveHost => 'Simpan host';
   @override

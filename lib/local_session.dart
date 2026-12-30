@@ -30,6 +30,17 @@ class LocalSession extends Session {
   String get id => 'lokal';
 
   @override
+  bool get isBusy {
+    final pty = _pty;
+    if (status != SessionStatus.connected || pty == null) return false;
+    try {
+      return pty.hasForegroundProcess;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   String label(Strings tr) => tr.localTerminal;
 
   @override
