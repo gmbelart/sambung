@@ -125,18 +125,12 @@ class _UnlockPageState extends State<UnlockPage> {
               spacing: 16,
               children: [
                 Center(
-                  child: Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Icon(
-                      Icons.terminal,
-                      size: 34,
-                      color: Theme.of(context).colorScheme.onPrimary,
-                    ),
+                  child: Image.asset(
+                    'assets/ikon/sambung.png',
+                    width: 72,
+                    height: 72,
+                    filterQuality: FilterQuality.medium,
+                    excludeFromSemantics: true,
                   ),
                 ),
                 Text(
