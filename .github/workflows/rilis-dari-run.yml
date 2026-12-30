@@ -1,0 +1,55 @@
+# Membuat draf rilis dari installer yang sudah dibangun dan lolos uji di run
+# Installer lain, tanpa membangun ulang. Dipakai bila run untuk tag batal karena
+# GitHub kehabisan mesin Mac, padahal commit yang sama sudah lolos di run lain.
+name: Rilis dari run
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag yang dirilis, misalnya v1.5.0
+        required: true
+      run:
+        description: Nomor run Installer yang lolos di commit yang sama
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  rilis:
+    name: Rilis draf
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      RUN: ${{ inputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - name: Pastikan run itu lolos di commit yang sama
+        run: |
+          hasil=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '"\(.path) \(.conclusion) \(.head_sha)"')
+          echo "$hasil"
+          [ "$hasil" = ".github/workflows/installer.yml success $(git rev-parse HEAD)" ]
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: dist
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - name: Buat draf
+        run: |
+          version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)
+          [ "$TAG" = "v$version" ] || { echo "Tag $TAG tidak sama dengan versi $version"; exit 1; }
+          mv dist/*.deb dist/Sambung-Ubuntu.deb
+          mv dist/*.exe dist/Sambung-Windows.exe
+          mv dist/*.dmg dist/Sambung-Mac.dmg
+          (cd dist && sha256sum * | tee SHA256SUMS.txt)
+          installer/catatan-rilis.sh > "$RUNNER_TEMP/catatan.md"
+          gh release create "$TAG" dist/* --draft --verify-tag --title "Sambung $version" --notes-file "$RUNNER_TEMP/catatan.md"
