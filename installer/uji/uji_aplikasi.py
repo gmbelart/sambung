@@ -10,6 +10,8 @@ Butuh `pip install asyncssh pyautogui pillow`.
 """
 
 import asyncio
+import base64
+import io
 import pathlib
 import subprocess
 import sys
@@ -85,8 +87,13 @@ async def serve():
 
 
 def shot(name):
-    ImageGrab.grab().save(shots / f"{name}.png")
-    print("gambar:", name, flush=True)
+    image = ImageGrab.grab().convert("RGB")
+    image.save(shots / f"{name}.png")
+    # Salinan kecil di log, supaya kegagalan bisa langsung dilihat di sana.
+    image.thumbnail((720, 720))
+    small = io.BytesIO()
+    image.save(small, "JPEG", quality=45)
+    print("gambar:", name, base64.b64encode(small.getvalue()).decode(), flush=True)
 
 
 def write(text):
@@ -116,26 +123,27 @@ local = proof.exists() and b"lokal" in proof.read_bytes().replace(b"\0", b"")
 print("terminal lokal:", "jalan" if local else "GAGAL", flush=True)
 pyautogui.hotkey("command" if sys.platform == "darwin" else "ctrl", "shift", "h")
 time.sleep(2)
+shot("3-brankas")
 write(MASTER)
 # Tab pertama jatuh di tombol tampilkan password.
 press("tab", "tab")
 write(MASTER)
-shot("3-master-password")
+shot("4-master-password")
 if sys.platform == "linux":
     # Mesin uji tidak punya keyring, jadi matikan "Ingat di komputer ini".
     press("tab", "space", "tab", wait=0)
 press("enter", wait=6)
-shot("4-daftar-host")
+shot("5-daftar-host")
 write(f"{USER}@127.0.0.1:{PORT}")
 press("enter", wait=4)
-shot("5-identitas-server")
+shot("6-identitas-server")
 # Lewati Batal, lalu pilih Percaya.
 press("tab", "tab", "enter", wait=3)
 write(PASSWORD)
-shot("6-password")
+shot("7-password")
 press("enter", wait=4)
 write(COMMAND)
 press("enter", wait=2)
-shot("7-terminal-ssh")
+shot("8-terminal-ssh")
 print("diterima server:", received, flush=True)
 sys.exit(not local or COMMAND not in received)
