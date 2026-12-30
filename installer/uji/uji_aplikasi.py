@@ -87,7 +87,13 @@ async def serve():
 
 
 def shot(name):
-    image = ImageGrab.grab().convert("RGB")
+    try:
+        image = ImageGrab.grab().convert("RGB")
+    except (OSError, subprocess.CalledProcessError) as error:
+        # Layar mesin Mac di GitHub kadang hilang. Hasil uji tidak bergantung
+        # pada gambar.
+        print("tanpa gambar:", name, error, flush=True)
+        return
     image.save(shots / f"{name}.png")
     # Salinan kecil di log, supaya kegagalan bisa langsung dilihat di sana.
     image.thumbnail((720, 720))
