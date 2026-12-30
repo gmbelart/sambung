@@ -416,6 +416,15 @@ class StringsId extends Strings {
   @override
   String get switchPane => 'Pindah panel';
   @override
+  String get chooseSession => 'Pilih sesi';
+  @override
+  String get openTabs => 'Tab terbuka';
+  @override
+  String get moveToNewTab => 'Pindah ke tab baru';
+  @override
+  String get unlockToSeeHosts =>
+      'Buka brankas untuk menyambung ke host tersimpan.';
+  @override
   String get closeOthers => 'Tutup lainnya';
   @override
   String get closeToRight => 'Tutup di sebelah kanan';

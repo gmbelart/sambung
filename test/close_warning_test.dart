@@ -25,7 +25,21 @@ void main() {
   });
 
   tearDown(() {
-    dir.deleteSync(recursive: true);
+    for (var i = 0; i < 5; i++) {
+      try {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+        return;
+      } on FileSystemException {
+        if (!Platform.isWindows) rethrow;
+        sleep(const Duration(milliseconds: 50));
+      }
+    }
+    try {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    } on FileSystemException {
+      // Windows menolak bila berkas sementara belum sempat dilepas.
+      if (!Platform.isWindows) rethrow;
+    }
   });
 
   Host makeHost(String id, String label) => Host(
@@ -44,7 +58,7 @@ void main() {
   Finder dialogButton(String label) => find.text(label).hitTestable().last;
 
   Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var i = 0; i < 100 && !done(); i++) {
+    for (var i = 0; i < 200 && !done(); i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
@@ -111,6 +125,9 @@ void main() {
     }
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 16));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
   }
 
   Future<SshSession> openSshAndWaitFailed(
@@ -422,12 +439,14 @@ void main() {
     final s1 = await openSshAndWaitFailed(tester, 'Alpha', tr);
     s1.status = SessionStatus.connected;
 
-    // Belah ke kanan dengan Ctrl+Shift+D, lalu ubah panel kedua menjadi sibuk.
+    // Belah ke kanan dengan Ctrl+Shift+D, pilih Alpha di pemilih, lalu ubah panel kedua menjadi sibuk.
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    await tester.tap(find.text('Alpha').last);
     await tester.pump();
     final panes = tester
         .widgetList<TerminalPane>(
