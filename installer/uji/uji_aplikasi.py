@@ -1,0 +1,129 @@
+"""Menguji Sambung yang sudah terpasang lewat keyboard, seperti pengguna.
+
+Membuka aplikasi, membuat brankas, menyambung ke server SSH kecil di
+127.0.0.1, lalu mengirim satu perintah. Selesai dengan kode 0 bila server
+menerima perintah itu. Hanya untuk mesin uji yang belum punya brankas.
+
+    python uji_aplikasi.py FOLDER_GAMBAR PERINTAH_BUKA...
+
+Butuh `pip install asyncssh pyautogui pillow`.
+"""
+
+import asyncio
+import pathlib
+import subprocess
+import sys
+import threading
+import time
+
+import asyncssh
+import pyautogui
+from PIL import ImageGrab
+
+USER, PASSWORD, PORT = "uji", "rahasia-uji", 2222
+MASTER, COMMAND = "kata-sandi-uji", "echo sambung"
+
+shots = pathlib.Path(sys.argv[1])
+shots.mkdir(parents=True, exist_ok=True)
+pyautogui.FAILSAFE = False
+received = []
+ready = threading.Event()
+
+
+class Server(asyncssh.SSHServer):
+    def password_auth_supported(self):
+        return True
+
+    def validate_password(self, username, password):
+        ok = (username, password) == (USER, PASSWORD)
+        print("login:", username, "diterima" if ok else "ditolak", flush=True)
+        return ok
+
+
+async def shell(process):
+    process.stdout.write("Halo dari server uji.\nuji@server:~$ ")
+    while True:
+        try:
+            line = (await process.stdin.readline()).strip()
+            break
+        except asyncssh.TerminalSizeChanged:
+            pass
+    received.append(line)
+    process.stdout.write(f"Perintah diterima: {line}\nuji@server:~$ ")
+    await asyncio.sleep(60)
+
+
+async def pump(reader, writer):
+    try:
+        while data := await reader.read(65536):
+            writer.write(data)
+            await writer.drain()
+    except OSError:
+        pass
+    writer.close()
+
+
+async def serve():
+    ssh = await asyncssh.create_server(
+        Server,
+        "127.0.0.1",
+        0,
+        server_host_keys=[asyncssh.generate_private_key("ssh-ed25519")],
+        process_factory=shell,
+    )
+
+    async def slow(reader, writer):
+        # Server sungguhan tidak menjawab seketika. Bila terlalu cepat, dialog
+        # pertama muncul sebelum terminal selesai mengambil fokus keyboard.
+        await asyncio.sleep(1.5)
+        up = await asyncio.open_connection("127.0.0.1", ssh.get_port())
+        await asyncio.gather(pump(reader, up[1]), pump(up[0], writer))
+
+    await asyncio.start_server(slow, "127.0.0.1", PORT)
+    ready.set()
+    await asyncio.Event().wait()
+
+
+def shot(name):
+    ImageGrab.grab().save(shots / f"{name}.png")
+    print("gambar:", name, flush=True)
+
+
+def write(text):
+    pyautogui.write(text, interval=0.06)
+    time.sleep(1)
+
+
+def press(*keys, wait=1):
+    for key in keys:
+        pyautogui.press(key)
+        time.sleep(0.4)
+    time.sleep(wait)
+
+
+threading.Thread(target=lambda: asyncio.run(serve()), daemon=True).start()
+if not ready.wait(15):
+    sys.exit("Server uji tidak bisa dijalankan.")
+subprocess.Popen(sys.argv[2:])
+time.sleep(8)
+shot("1-terbuka")
+write(MASTER)
+# Tab pertama jatuh di tombol tampilkan password.
+press("tab", "tab")
+write(MASTER)
+shot("2-master-password")
+press("enter", wait=6)
+shot("3-daftar-host")
+write(f"{USER}@127.0.0.1:{PORT}")
+press("enter", wait=4)
+shot("4-identitas-server")
+# Lewati Batal, lalu pilih Percaya.
+press("tab", "tab", "enter", wait=3)
+write(PASSWORD)
+shot("5-password")
+press("enter", wait=4)
+write(COMMAND)
+press("enter", wait=2)
+shot("6-terminal")
+print("diterima server:", received, flush=True)
+sys.exit(received != [COMMAND])

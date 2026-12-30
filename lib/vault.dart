@@ -338,7 +338,9 @@ class Vault extends ChangeNotifier {
       await file.parent.create(recursive: true);
       final tmp = File('${file.path}.tmp');
       await tmp.writeAsString(text, flush: true);
-      if (Platform.isLinux) await Process.run('chmod', ['600', tmp.path]);
+      if (Platform.isLinux || Platform.isMacOS) {
+        await Process.run('chmod', ['600', tmp.path]);
+      }
       await tmp.rename(file.path);
     });
     return _pending = next;

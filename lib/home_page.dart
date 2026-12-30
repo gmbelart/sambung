@@ -345,15 +345,19 @@ class _HomePageState extends State<HomePage> {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final keys = HardwareKeyboard.instance;
     final ctrl = keys.isControlPressed,
+        cmd = isMac && keys.isMetaPressed,
         shift = keys.isShiftPressed,
         alt = keys.isAltPressed;
     final k = event.logicalKey;
     VoidCallback? run;
-    if (ctrl && !alt) {
-      if (k == LogicalKeyboardKey.tab) run = () => _step(shift ? -1 : 1);
-      if (shift && k == LogicalKeyboardKey.keyK) run = _palette;
-      if (shift && k == LogicalKeyboardKey.keyT) run = () => _select(null);
-      if (shift && k == LogicalKeyboardKey.keyW) {
+    // Di Mac pintasannya Cmd tanpa Shift.
+    final app = isMac ? cmd : ctrl && shift;
+    if (ctrl && !alt && k == LogicalKeyboardKey.tab) {
+      run = () => _step(shift ? -1 : 1);
+    } else if ((isMac ? cmd : ctrl) && !alt) {
+      if (app && k == LogicalKeyboardKey.keyK) run = _palette;
+      if (app && k == LogicalKeyboardKey.keyT) run = () => _select(null);
+      if (app && k == LogicalKeyboardKey.keyW) {
         run = () {
           if (_active != null) _close(_active!);
         };
@@ -375,7 +379,8 @@ class _HomePageState extends State<HomePage> {
       if (!shift && k == LogicalKeyboardKey.digit0) {
         run = () => _prefs.fontSize = Prefs.defaultFont;
       }
-    } else if (alt && !shift && !ctrl) {
+    }
+    if (run == null && (isMac ? cmd && !alt : alt && !ctrl) && !shift) {
       final n = k.keyId - LogicalKeyboardKey.digit1.keyId;
       if (n >= 0 && n < 9 && n < _sessions.length) {
         run = () => _select(_sessions[n]);
@@ -493,7 +498,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 if (_active != null)
                   IconButton(
-                    tooltip: 'Sambungan baru (Ctrl+Shift+T)',
+                    tooltip: 'Sambungan baru (${appKeys}T)',
                     icon: const Icon(Icons.add),
                     onPressed: () => _select(null),
                   ),
@@ -501,7 +506,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           IconButton(
-            tooltip: 'Cari apa saja (Ctrl+Shift+K)',
+            tooltip: 'Cari apa saja (${appKeys}K)',
             icon: const Icon(Icons.search),
             onPressed: _palette,
           ),

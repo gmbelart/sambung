@@ -4,6 +4,9 @@ import 'package:xterm/xterm.dart';
 /// Di bawah lebar ini tampilan memakai susunan HP.
 const narrowWidth = 720.0;
 
+/// Windows dan macOS tidak mengenal nama 'monospace'.
+const monoFallback = ['Menlo', 'Consolas', 'Courier New'];
+
 const _dark = ColorScheme.dark(
   primary: Color(0xFF3DD6B0),
   onPrimary: Color(0xFF00291F),

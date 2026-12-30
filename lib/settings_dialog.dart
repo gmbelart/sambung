@@ -10,14 +10,14 @@ class SettingsDialog extends StatelessWidget {
 
   final Prefs prefs;
 
-  static const _shortcuts = [
-    ('Cari sesi, host, atau perintah', 'Ctrl+Shift+K'),
-    ('Sambungan baru', 'Ctrl+Shift+T'),
-    ('Tutup sesi', 'Ctrl+Shift+W'),
+  static final _shortcuts = [
+    ('Cari sesi, host, atau perintah', '${appKeys}K'),
+    ('Sambungan baru', '${appKeys}T'),
+    ('Tutup sesi', '${appKeys}W'),
     ('Pindah sesi', 'Ctrl+Tab'),
-    ('Ke sesi nomor 1 sampai 9', 'Alt+1 ... 9'),
-    ('Salin dan tempel', 'Ctrl+Shift+C / V'),
-    ('Ukuran huruf', 'Ctrl+ +  /  -  /  0'),
+    ('Ke sesi nomor 1 sampai 9', '${isMac ? 'Cmd' : 'Alt'}+1 ... 9'),
+    ('Salin dan tempel', '${appKeys}C / V'),
+    ('Ukuran huruf', '${isMac ? 'Cmd' : 'Ctrl'}+ +  /  -  /  0'),
   ];
 
   @override
@@ -110,6 +110,7 @@ class SettingsDialog extends StatelessWidget {
                     overflow: TextOverflow.clip,
                     style: TextStyle(
                       fontFamily: 'monospace',
+                      fontFamilyFallback: monoFallback,
                       fontSize: prefs.fontSize,
                       color: t.foreground,
                     ),
@@ -130,7 +131,10 @@ class SettingsDialog extends StatelessWidget {
                         Expanded(child: Text(what)),
                         Text(
                           keys,
-                          style: const TextStyle(fontFamily: 'monospace'),
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontFamilyFallback: monoFallback,
+                          ),
                         ),
                       ],
                     ),

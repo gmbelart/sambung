@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Sambung
+GenericName=SSH Client
+GenericName[id]=Klien SSH
+Comment=SSH client with an encrypted vault
+Comment[id]=Klien SSH dengan brankas terenkripsi
+Exec=/usr/bin/sambung
+Icon=dev.sambung.sambung
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=ssh;terminal;server;
+StartupWMClass=dev.sambung.sambung

@@ -145,7 +145,12 @@ class _HostDialogState extends State<HostDialog> {
     minLines: lines,
     maxLines: lines,
     validator: validator,
-    style: lines > 1 ? const TextStyle(fontFamily: 'monospace') : null,
+    style: lines > 1
+        ? const TextStyle(
+            fontFamily: 'monospace',
+            fontFamilyFallback: monoFallback,
+          )
+        : null,
     decoration: InputDecoration(
       labelText: label,
       hintText: hint,

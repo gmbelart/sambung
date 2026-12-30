@@ -24,6 +24,12 @@ bool get isTouch =>
 
 enum SessionStatus { connecting, connected, ended, failed }
 
+bool get isMac => defaultTargetPlatform == TargetPlatform.macOS;
+
+/// Awalan pintasan aplikasi. Di Mac, Cmd tidak dipakai shell sehingga tidak
+/// perlu Shift.
+String get appKeys => isMac ? 'Cmd+' : 'Ctrl+Shift+';
+
 /// Keadaan tombol Ctrl dan Alt di layar sentuh.
 enum Sticky { off, once, locked }
 
@@ -443,12 +449,12 @@ class _TerminalPaneState extends State<TerminalPane> {
         PopupMenuItem(
           enabled: hasSelection,
           onTap: _s.copy,
-          child: const _MenuRow(Icons.copy, 'Salin', 'Ctrl+Shift+C'),
+          child: _MenuRow(Icons.copy, 'Salin', '${appKeys}C'),
         ),
         PopupMenuItem(
           enabled: _s.status == SessionStatus.connected,
           onTap: _s.paste,
-          child: const _MenuRow(Icons.paste, 'Tempel', 'Ctrl+Shift+V'),
+          child: _MenuRow(Icons.paste, 'Tempel', '${appKeys}V'),
         ),
         PopupMenuItem(
           onTap: _s.selectAll,
@@ -471,7 +477,7 @@ class _TerminalPaneState extends State<TerminalPane> {
     final ctrl = keys.isControlPressed,
         alt = keys.isAltPressed,
         shift = keys.isShiftPressed;
-    if (ctrl && shift) {
+    if (isMac ? keys.isMetaPressed : ctrl && shift) {
       if (event.logicalKey == LogicalKeyboardKey.keyC) {
         unawaited(_s.copy());
         return KeyEventResult.handled;
@@ -481,6 +487,8 @@ class _TerminalPaneState extends State<TerminalPane> {
         return KeyEventResult.handled;
       }
     }
+    // Pintasan Cmd lain milik sistem, jangan sampai terketik di shell.
+    if (isMac && keys.isMetaPressed) return KeyEventResult.ignored;
     final char = event.character ?? '';
     final printable =
         char.isNotEmpty && char.codeUnitAt(0) >= 0x20 && char != '\x7f';
