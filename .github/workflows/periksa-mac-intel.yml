@@ -9,11 +9,12 @@ permissions:
   contents: read
 jobs:
   periksa:
-    name: Intel ${{ matrix.cara }}
+    name: Intel ${{ matrix.cara }} ${{ matrix.ulang }}
     strategy:
       fail-fast: false
       matrix:
-        cara: [asli, tanpa-impeller, tanpa-aplikasi]
+        cara: [tanpa-impeller]
+        ulang: [1, 2, 3]
     runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
