@@ -121,7 +121,8 @@ ThemeData appTheme(Brightness brightness) {
   );
 }
 
-/// Pilihan warna terminal. Urutannya yang tampil di pengaturan.
+/// Pilihan warna terminal. Urutannya yang tampil di pengaturan. Namanya
+/// tersimpan di file pengaturan, jadi tidak ikut diterjemahkan.
 const terminalThemes = <String, TerminalTheme>{
   'Malam': _night,
   'Hitam': TerminalThemes.whiteOnBlack,

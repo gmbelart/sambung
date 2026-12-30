@@ -1,6 +1,7 @@
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/material.dart';
 
+import 'strings.dart';
 import 'target.dart';
 import 'theme.dart';
 import 'vault.dart';
@@ -73,18 +74,18 @@ class _HostDialogState extends State<HostDialog> {
   }
 
   String? _required(String? v) =>
-      v == null || v.trim().isEmpty ? 'Wajib diisi' : null;
+      v == null || v.trim().isEmpty ? context.tr.required : null;
 
   String? _checkKey(String? v) {
     if (v == null || v.trim().isEmpty) return null;
     try {
       if (SSHKeyPair.isEncryptedPem(v.trim())) {
-        return _passphrase.text.isEmpty ? 'Key ini butuh passphrase' : null;
+        return _passphrase.text.isEmpty ? context.tr.keyNeedsPassphrase : null;
       }
       SSHKeyPair.fromPem(v.trim());
       return null;
     } catch (_) {
-      return 'Bukan private key yang dikenali';
+      return context.tr.badPrivateKey;
     }
   }
 
@@ -155,7 +156,7 @@ class _HostDialogState extends State<HostDialog> {
       suffixIcon: onToggle == null
           ? null
           : IconButton(
-              tooltip: shown! ? 'Sembunyikan' : 'Tampilkan',
+              tooltip: shown! ? context.tr.hide : context.tr.show,
               icon: Icon(
                 shown
                     ? Icons.visibility_off_outlined
@@ -187,8 +188,8 @@ class _HostDialogState extends State<HostDialog> {
           },
           child: _field(
             _address,
-            'Alamat atau IP',
-            hint: '10.0.0.5 atau root@10.0.0.5:22',
+            context.tr.address,
+            hint: context.tr.addressHint,
             autofocus: widget.isNew && _address.text.isEmpty,
             keyboard: TextInputType.url,
             validator: _required,
@@ -199,36 +200,40 @@ class _HostDialogState extends State<HostDialog> {
           spacing: 12,
           children: [
             Expanded(
-              child: _field(_username, 'Username', validator: _required),
+              child: _field(
+                _username,
+                context.tr.username,
+                validator: _required,
+              ),
             ),
             SizedBox(
               width: 104,
               child: _field(
                 _port,
-                'Port',
+                context.tr.port,
                 keyboard: TextInputType.number,
                 validator: (v) {
                   final n = int.tryParse(v ?? '');
                   return n == null || n < 1 || n > 65535
-                      ? '1 sampai 65535'
+                      ? context.tr.portRange
                       : null;
                 },
               ),
             ),
           ],
         ),
-        _heading('Cara masuk'),
+        _heading(context.tr.signInMethod),
         SegmentedButton<bool>(
-          segments: const [
+          segments: [
             ButtonSegment(
               value: false,
-              icon: Icon(Icons.password),
-              label: Text('Password'),
+              icon: const Icon(Icons.password),
+              label: Text(context.tr.password),
             ),
             ButtonSegment(
               value: true,
-              icon: Icon(Icons.key),
-              label: Text('Private key'),
+              icon: const Icon(Icons.key),
+              label: Text(context.tr.privateKey),
             ),
           ],
           selected: {_useKey},
@@ -238,28 +243,28 @@ class _HostDialogState extends State<HostDialog> {
         if (_useKey) ...[
           _field(
             _key,
-            'Private key',
-            hint: 'Tempel isi file, misalnya id_ed25519',
+            context.tr.privateKey,
+            hint: context.tr.privateKeyHint,
             lines: 4,
             validator: (v) => _required(v) ?? _checkKey(v),
           ),
           _field(
             _passphrase,
-            'Passphrase key (bila ada)',
+            context.tr.passphrase,
             shown: _showPassphrase,
             onToggle: () => setState(() => _showPassphrase = !_showPassphrase),
           ),
         ] else
           _field(
             _password,
-            'Password',
-            helper: 'Kosongkan bila ingin ditanya setiap kali terhubung.',
+            context.tr.password,
+            helper: context.tr.passwordHint,
             shown: _showPassword,
             onToggle: () => setState(() => _showPassword = !_showPassword),
           ),
-        _heading('Tampilan di daftar'),
-        _field(_label, 'Nama (opsional)', hint: 'Misalnya Server produksi'),
-        _field(_group, 'Grup (opsional)', hint: 'Misalnya Kantor'),
+        _heading(context.tr.inTheList),
+        _field(_label, context.tr.nameOptional, hint: context.tr.nameHint),
+        _field(_group, context.tr.groupOptional, hint: context.tr.groupHint),
         if (widget.groups.isNotEmpty)
           Wrap(
             spacing: 8,
@@ -275,11 +280,11 @@ class _HostDialogState extends State<HostDialog> {
         if (_fingerprint.isNotEmpty)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Sidik jari server'),
+            title: Text(context.tr.serverFingerprint),
             subtitle: Text(_fingerprint),
             trailing: TextButton(
               onPressed: () => setState(() => _fingerprint = ''),
-              child: const Text('Hapus'),
+              child: Text(context.tr.delete),
             ),
           ),
       ],
@@ -288,12 +293,12 @@ class _HostDialogState extends State<HostDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final title = Text(widget.isNew ? 'Host baru' : 'Ubah host');
+    final title = Text(widget.isNew ? context.tr.newHost : context.tr.editHost);
     final buttons = [
-      OutlinedButton(onPressed: _submit, child: const Text('Simpan')),
+      OutlinedButton(onPressed: _submit, child: Text(context.tr.save)),
       FilledButton(
         onPressed: () => _submit(connect: true),
-        child: const Text('Simpan & sambungkan'),
+        child: Text(context.tr.saveAndConnect),
       ),
     ];
     if (MediaQuery.sizeOf(context).width < narrowWidth) {
@@ -301,7 +306,7 @@ class _HostDialogState extends State<HostDialog> {
         child: Scaffold(
           appBar: AppBar(
             leading: IconButton(
-              tooltip: 'Batal',
+              tooltip: context.tr.cancel,
               icon: const Icon(Icons.close),
               onPressed: () => Navigator.pop(context),
             ),
@@ -340,7 +345,7 @@ class _HostDialogState extends State<HostDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Batal'),
+          child: Text(context.tr.cancel),
         ),
         ...buttons,
       ],

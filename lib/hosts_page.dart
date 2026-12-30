@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'prefs.dart';
+import 'strings.dart';
 import 'target.dart';
 import 'terminal_page.dart';
 import 'theme.dart';
@@ -117,13 +118,13 @@ class _HostsPageState extends State<HostsPage> {
                     onSubmitted: (_) => _submit(ordered),
                     decoration: InputDecoration(
                       hintText: narrow
-                          ? 'Cari atau user@alamat'
-                          : 'Cari host, atau ketik user@alamat lalu Enter',
+                          ? context.tr.searchHostsShort
+                          : context.tr.searchHosts,
                       prefixIcon: const Icon(Icons.search),
                       suffixIcon: query.isEmpty
                           ? null
                           : IconButton(
-                              tooltip: 'Hapus pencarian',
+                              tooltip: context.tr.clearSearch,
                               icon: const Icon(Icons.close),
                               onPressed: () => setState(_search.clear),
                             ),
@@ -133,7 +134,7 @@ class _HostsPageState extends State<HostsPage> {
                 if (!narrow)
                   FilledButton.icon(
                     icon: const Icon(Icons.add),
-                    label: const Text('Host baru'),
+                    label: Text(context.tr.newHost),
                     onPressed: widget.onAdd,
                   ),
               ],
@@ -150,7 +151,7 @@ class _HostsPageState extends State<HostsPage> {
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
-                        label: Text(g ?? 'Semua'),
+                        label: Text(g ?? context.tr.all),
                         selected: g == _group,
                         showCheckmark: false,
                         onSelected: (_) => setState(() => _group = g),
@@ -163,21 +164,17 @@ class _HostsPageState extends State<HostsPage> {
             child: all.isEmpty && target == null
                 ? _Empty(
                     icon: Icons.dns_outlined,
-                    title: 'Belum ada host',
-                    body:
-                        'Simpan server sekali, setelah itu cukup satu ketukan '
-                        'untuk terhubung.',
-                    action: 'Tambah host pertama',
+                    title: context.tr.noHosts,
+                    body: context.tr.noHostsHint,
+                    action: context.tr.addFirstHost,
                     onAction: widget.onAdd,
                   )
                 : shown.isEmpty && target == null
                 ? _Empty(
                     icon: Icons.search_off,
-                    title: 'Tidak ada yang cocok',
-                    body:
-                        'Untuk langsung terhubung, ketik lengkap seperti '
-                        'root@10.0.0.5',
-                    action: 'Hapus pencarian',
+                    title: context.tr.nothingMatches,
+                    body: context.tr.noMatchHint,
+                    action: context.tr.clearSearch,
                     onAction: () => setState(_search.clear),
                   )
                 : CustomScrollView(
@@ -268,15 +265,15 @@ class _HostsPageState extends State<HostsPage> {
     final rest = [
       if (_group == null)
         for (final g in groups) (g, take((h) => h.group == g)),
-      ('Lainnya', left),
+      (context.tr.others, left),
     ].where((s) => s.$2.isNotEmpty).toList();
     final result = [
-      if (pinned.isNotEmpty) ('Disematkan', pinned),
-      if (recent.isNotEmpty) ('Terakhir dipakai', recent),
+      if (pinned.isNotEmpty) (context.tr.pinned, pinned),
+      if (recent.isNotEmpty) (context.tr.recent, recent),
       ...rest,
     ];
     // Satu bagian saja tidak perlu judul, kecuali judulnya bermakna.
-    if (result.length == 1 && result.first.$1 == 'Lainnya') {
+    if (result.length == 1 && identical(result.first.$2, left)) {
       return [('', result.first.$2)];
     }
     return result;
@@ -297,8 +294,8 @@ class _QuickTile extends StatelessWidget {
       iconColor: c.onPrimaryContainer,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       leading: const Icon(Icons.bolt),
-      title: Text('Sambungkan ke ${target.address}'),
-      subtitle: Text('Sebagai ${target.username}, port ${target.port}'),
+      title: Text(context.tr.connectTo(target.address)),
+      subtitle: Text(context.tr.connectAs(target.username, target.port)),
       trailing: const Icon(Icons.arrow_forward),
       onTap: onTap,
     );
@@ -322,6 +319,7 @@ class _HostCard extends StatelessWidget {
 
   List<PopupMenuEntry<HostAction>> _items(BuildContext context) {
     final red = Theme.of(context).colorScheme.error;
+    final tr = context.tr;
     PopupMenuItem<HostAction> item(
       HostAction a,
       IconData icon,
@@ -333,21 +331,23 @@ class _HostCard extends StatelessWidget {
         spacing: 12,
         children: [
           Icon(icon, size: 20, color: color),
-          Text(text, style: TextStyle(color: color)),
+          Flexible(
+            child: Text(text, style: TextStyle(color: color)),
+          ),
         ],
       ),
     );
     return [
-      item(HostAction.connect, Icons.terminal, 'Buka sesi baru'),
+      item(HostAction.connect, Icons.terminal, tr.openNewSession),
       item(
         HostAction.pin,
         pinned ? Icons.push_pin : Icons.push_pin_outlined,
-        pinned ? 'Lepas sematan' : 'Sematkan',
+        pinned ? tr.unpin : tr.pin,
       ),
-      item(HostAction.edit, Icons.edit_outlined, 'Ubah'),
-      item(HostAction.duplicate, Icons.copy, 'Duplikat'),
+      item(HostAction.edit, Icons.edit_outlined, tr.edit),
+      item(HostAction.duplicate, Icons.copy, tr.duplicate),
       const PopupMenuDivider(),
-      item(HostAction.delete, Icons.delete_outline, 'Hapus', red),
+      item(HostAction.delete, Icons.delete_outline, tr.delete, red),
     ];
   }
 
@@ -399,7 +399,7 @@ class _HostCard extends StatelessWidget {
                       ),
                       Text(
                         sessions > 0
-                            ? '$sessions sesi terbuka'
+                            ? context.tr.openSessions(sessions)
                             : '${host.username}@${host.address}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -411,7 +411,7 @@ class _HostCard extends StatelessWidget {
                   ),
                 ),
                 PopupMenuButton<HostAction>(
-                  tooltip: 'Menu ${host.label}',
+                  tooltip: context.tr.menuOf(host.label),
                   icon: const Icon(Icons.more_vert),
                   itemBuilder: _items,
                   onSelected: onAction,

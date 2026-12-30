@@ -1,0 +1,548 @@
+import 'strings.dart';
+
+class StringsEn extends Strings {
+  const StringsEn();
+
+  // Umum.
+  @override
+  String get cancel => 'Cancel';
+  @override
+  String get save => 'Save';
+  @override
+  String get close => 'Close';
+  @override
+  String get delete => 'Delete';
+  @override
+  String get copy => 'Copy';
+  @override
+  String get paste => 'Paste';
+  @override
+  String get done => 'Done';
+  @override
+  String get gotIt => 'Got it';
+  @override
+  String get notNow => 'Not now';
+  @override
+  String get continueNext => 'Continue';
+  @override
+  String get processing => 'Working...';
+  @override
+  String get show => 'Show';
+  @override
+  String get hide => 'Hide';
+  @override
+  String get settings => 'Settings';
+  @override
+  String saveFailed(String why) => 'Could not save: $why';
+  @override
+  String get nothingMatches => 'Nothing matches';
+
+  // Password dan brankas.
+  @override
+  String get password => 'Password';
+  @override
+  String get masterPassword => 'Master password';
+  @override
+  String get repeatMasterPassword => 'Repeat master password';
+  @override
+  String get newMasterPassword => 'New master password';
+  @override
+  String get repeatNewMasterPassword => 'Repeat new master password';
+  @override
+  String get min10 => 'At least 10 characters';
+  @override
+  String get masterPasswordMin10 =>
+      'The master password needs at least 10 characters';
+  @override
+  String get passwordsDiffer => 'The passwords do not match';
+  @override
+  String get wrongMasterPassword => 'Wrong master password';
+  @override
+  String get forgotMasterPassword => 'Forgot your master password?';
+  @override
+  String get unlock => 'Unlock';
+  @override
+  String get unlockVault => 'Unlock vault';
+  @override
+  String get createVault => 'Create vault';
+  @override
+  String get lockVault => 'Lock vault';
+  @override
+  String get lockVaultHint => 'Lock vault (disconnects all SSH sessions)';
+  @override
+  String get welcome => 'Welcome to Sambung';
+  @override
+  String get unlockSambung => 'Unlock Sambung';
+  @override
+  String get createIntro =>
+      'Create one master password to protect all your hosts and keys.';
+  @override
+  String get githubEmpty =>
+      'GitHub is connected, but there is no vault there yet.';
+  @override
+  String get fromGitHub => 'Already have a vault? Get it from GitHub';
+  @override
+  String openFailed(String why) => 'Could not open the vault: $why';
+  @override
+  String readFailed(String why) => 'Could not read the vault: $why';
+  @override
+  String restoreFailed(String why) => 'Could not restore the vault: $why';
+  @override
+  String vaultSaveFailed(String why) => 'Could not save the vault: $why';
+  @override
+  String get badVaultSettings =>
+      'The vault has unreasonable encryption settings';
+  @override
+  String get unknownVaultVersion => 'Unknown vault version';
+  @override
+  String get lockAndDisconnect => 'Lock and disconnect?';
+  @override
+  String lockWarning(int n) => n == 1
+      ? '1 connected SSH session will be disconnected.'
+      : '$n connected SSH sessions will be disconnected.';
+  @override
+  String get lock => 'Lock';
+
+  // Buka cepat.
+  @override
+  String get quickPhone => 'Unlock with fingerprint or phone PIN';
+  @override
+  String get quickComputer => 'Remember on this computer';
+  @override
+  String get quickPhoneHint =>
+      'No need to type the master password on this phone again.';
+  @override
+  String get quickComputerHint =>
+      'Anyone using your computer account can open Sambung.';
+  @override
+  String get useFingerprint => 'Use fingerprint or PIN';
+  @override
+  String get fingerprintPrompt => 'Use your fingerprint or screen lock';
+  @override
+  String get quickStale =>
+      'The key saved on this device is no longer valid. Enter your master password once more.';
+  @override
+  String quickFailed(String why) => '$why Enter your master password.';
+  @override
+  String get quickOffTitle => 'Master password still needed';
+  @override
+  String quickOff(String why) => '$why You can turn it on again in Settings.';
+  @override
+  String get secureStorageBroken =>
+      'Secure storage on this phone cannot be used.';
+  @override
+  String get needScreenLock =>
+      'Set up a screen lock or fingerprint in your phone settings first.';
+  @override
+  String get keyringUnavailable =>
+      'The keyring on this computer is locked or not available.';
+
+  // Recovery key.
+  @override
+  String get recoveryKey => 'Recovery key';
+  @override
+  String get saveRecoveryKey => 'Save your recovery key';
+  @override
+  String get recoveryIntro =>
+      'This code opens your vault if you forget the master password. Write it on paper or keep it in a password manager, not only on this device.';
+  @override
+  String get copyCode => 'Copy code';
+  @override
+  String get copied => 'Copied';
+  @override
+  String get recoveryReplaces => 'This code will replace your old one.';
+  @override
+  String get recoveryWarning =>
+      'Anyone with this code and a copy of your vault can open it, so do not share it.';
+  @override
+  String get iSavedIt => 'I have saved it';
+  @override
+  String get activate => 'Activate';
+  @override
+  String get wrongRecoveryKey => 'Wrong recovery key. Check each group again.';
+  @override
+  String get recoverTitle => 'Forgot master password';
+  @override
+  String get recoverIntro =>
+      'Enter the recovery key you saved, then create a new master password.';
+  @override
+  String get noRecoveryKey =>
+      'This vault has no recovery key yet. If another device can still open it, create a recovery key there in Settings.';
+  @override
+  String get restore => 'Restore';
+  @override
+  String get recoveryActive =>
+      'Active. Use it if you forget the master password.';
+  @override
+  String get recoveryMissing =>
+      'Not set. Without it, a forgotten master password cannot be recovered.';
+  @override
+  String get replace => 'Replace';
+  @override
+  String get create => 'Create';
+
+  // Sinkronisasi.
+  @override
+  String get githubSync => 'GitHub sync';
+  @override
+  String get githubDenied => 'GitHub rejected the sign-in. Try again.';
+  @override
+  String githubVaultUnreadable(String why) =>
+      'Could not read the vault on GitHub: $why';
+  @override
+  String get githubUnreachable =>
+      'Could not reach GitHub. Check your internet connection.';
+  @override
+  String get repoNotReady =>
+      'Cannot access the repo yet. Make sure both steps are done.';
+  @override
+  String browserFailed(String url) =>
+      'The browser did not open. Open this yourself: $url';
+  @override
+  String get syncIntro =>
+      'Hosts and keys are kept in your own private GitHub repo. They are encrypted on this device first, so GitHub cannot read them.';
+  @override
+  String get enterCode => 'Enter this code on the GitHub page:';
+  @override
+  String get waitingGitHub => 'Waiting for approval on GitHub...';
+  @override
+  String get repoIntro =>
+      'Sambung will only have access to one repo. You only need to do this once.';
+  @override
+  String createRepo(String repo) => 'Create the $repo repo';
+  @override
+  String get createRepoHint =>
+      'The name is already filled in. Make sure it is Private, then click Create. Skip this if the repo exists.';
+  @override
+  String get grantRepo => 'Give access to that repo';
+  @override
+  String grantRepoHint(String repo) =>
+      'Choose "Only select repositories", then pick $repo.';
+  @override
+  String get vaultFound => 'Your vault was found. Enter its master password.';
+  @override
+  String get vaultMerge =>
+      'There is already a vault on GitHub. Enter its master password to merge the two. After this, this device uses the same master password.';
+  @override
+  String get signInGitHub => 'Sign in with GitHub';
+  @override
+  String get openGitHub => 'Open GitHub';
+  @override
+  String get syncOff => 'Sync is not set up';
+  @override
+  String get syncing => 'Syncing...';
+  @override
+  String get synced => 'Synced';
+  @override
+  String get syncOffline =>
+      'You are offline. Changes will be sent once you are connected again.';
+  @override
+  String get syncLoginExpired =>
+      'Your GitHub sign-in has expired. Connect again.';
+  @override
+  String syncFailed(String why) => 'Sync failed: $why';
+  @override
+  String repoName(String repo) => 'Repo: $repo';
+  @override
+  String get disconnect => 'Disconnect';
+  @override
+  String get signInAgain => 'Sign in again';
+  @override
+  String get syncNow => 'Sync now';
+  @override
+  String repoPublic(String repo) =>
+      'The $repo repo is public. Make it private first.';
+  @override
+  String get repoGone =>
+      'The vault repo was not found, or access to it was removed';
+  @override
+  String get codeExpired => 'The code has expired. Try again.';
+  @override
+  String get loginCancelled => 'The sign-in was cancelled on GitHub.';
+  @override
+  String loginFailed(String why) => 'GitHub sign-in failed: $why';
+  @override
+  String githubStatus(int status) => 'GitHub answered with status $status';
+  @override
+  String githubError(int status, String? why) =>
+      'GitHub answered $status: ${why ?? 'no details'}';
+  @override
+  String get otherVaultKey =>
+      'The vault on GitHub uses a different key. Disconnect, then connect again to merge it.';
+  @override
+  String get githubBusy =>
+      'Another device keeps changing the vault on GitHub. Try again shortly.';
+
+  // Daftar host.
+  @override
+  String get hosts => 'Hosts';
+  @override
+  String get hostList => 'Host list';
+  @override
+  String get newHost => 'New host';
+  @override
+  String get searchHostsShort => 'Search or user@address';
+  @override
+  String get searchHosts =>
+      'Search hosts, or type user@address and press Enter';
+  @override
+  String get clearSearch => 'Clear search';
+  @override
+  String get all => 'All';
+  @override
+  String get noHosts => 'No hosts yet';
+  @override
+  String get noHostsHint =>
+      'Save a server once, then connect with a single tap.';
+  @override
+  String get addFirstHost => 'Add your first host';
+  @override
+  String get noMatchHint =>
+      'To connect right away, type it in full, like root@10.0.0.5';
+  @override
+  String get others => 'Others';
+  @override
+  String get pinned => 'Pinned';
+  @override
+  String get recent => 'Recent';
+  @override
+  String connectTo(String address) => 'Connect to $address';
+  @override
+  String connectAs(String user, int port) => 'As $user, port $port';
+  @override
+  String userAndPort(String user, int port) => '$user, port $port';
+  @override
+  String get openNewSession => 'Open new session';
+  @override
+  String get pin => 'Pin';
+  @override
+  String get unpin => 'Unpin';
+  @override
+  String get edit => 'Edit';
+  @override
+  String get duplicate => 'Duplicate';
+  @override
+  String openSessions(int n) => n == 1 ? '1 open session' : '$n open sessions';
+  @override
+  String menuOf(String name) => 'Menu for $name';
+  @override
+  String copyOf(String name) => '$name (copy)';
+  @override
+  String deleteHost(String name) => 'Delete $name?';
+  @override
+  String deleteHostBody(String target) =>
+      '$target and its password or key will be deleted from the vault.';
+
+  // Formulir host.
+  @override
+  String get editHost => 'Edit host';
+  @override
+  String get required => 'Required';
+  @override
+  String get keyNeedsPassphrase => 'This key needs a passphrase';
+  @override
+  String get badPrivateKey => 'Not a recognized private key';
+  @override
+  String get address => 'Address or IP';
+  @override
+  String get addressHint => '10.0.0.5 or root@10.0.0.5:22';
+  @override
+  String get username => 'Username';
+  @override
+  String get port => 'Port';
+  @override
+  String get portRange => '1 to 65535';
+  @override
+  String get signInMethod => 'Sign-in method';
+  @override
+  String get privateKey => 'Private key';
+  @override
+  String get privateKeyHint => 'Paste the file contents, such as id_ed25519';
+  @override
+  String get passphrase => 'Key passphrase (if any)';
+  @override
+  String get passwordHint => 'Leave empty to be asked each time you connect.';
+  @override
+  String get inTheList => 'In the list';
+  @override
+  String get nameOptional => 'Name (optional)';
+  @override
+  String get nameHint => 'For example Production server';
+  @override
+  String get groupOptional => 'Group (optional)';
+  @override
+  String get groupHint => 'For example Office';
+  @override
+  String get serverFingerprint => 'Server fingerprint';
+  @override
+  String get saveAndConnect => 'Save & connect';
+
+  // Sesi dan tab.
+  @override
+  String get localTerminal => 'Local terminal';
+  @override
+  String get newLocalTerminal => 'New local terminal';
+  @override
+  String get newConnection => 'New connection';
+  @override
+  String get searchAnything => 'Search anything';
+  @override
+  String get searchCommands => 'Search sessions, hosts, or commands';
+  @override
+  String get sessionOpen => 'Open session';
+  @override
+  String closeNamed(String name) => 'Close $name';
+  @override
+  String get closeSession => 'Close session';
+  @override
+  String get sessionMenu => 'Session menu';
+  @override
+  String get duplicateSession => 'Duplicate session';
+  @override
+  String get saveHost => 'Save host';
+  @override
+  String get backToTerminal => 'Back to terminal';
+  @override
+  String get offerSaveHost => 'Save this host for later?';
+  @override
+  String get dismiss => 'No thanks';
+  @override
+  String get trustTitle => 'Trust this server?';
+  @override
+  String trustBody(String address, String key) =>
+      'First time connecting to $address.\n\n$key\n\nCompare it with the fingerprint on the server if you can.';
+  @override
+  String get trust => 'Trust';
+  @override
+  String signInTo(String name) => 'Sign in to $name';
+  @override
+  String get signIn => 'Sign in';
+
+  // Keadaan sesi.
+  @override
+  String get connecting => 'Connecting';
+  @override
+  String get connectingWait => 'Connecting...';
+  @override
+  String get connected => 'Connected';
+  @override
+  String get ended => 'Ended';
+  @override
+  String get failed => 'Failed';
+  @override
+  String get opening => 'Opening';
+  @override
+  String get running => 'Running';
+  @override
+  String get connectAgain => 'Connect again';
+  @override
+  String get openAgain => 'Open again';
+  @override
+  String get tryAgain => 'Try again';
+  @override
+  String get setUpHost => 'Set up host';
+  @override
+  String get technicalDetails => 'Technical details';
+  @override
+  String get selectAll => 'Select all';
+  @override
+  String get clearSelection => 'Clear selection';
+  @override
+  String get connectionLost => 'Connection lost.';
+  @override
+  String get sessionEnded => 'Session ended.';
+  @override
+  String get terminalEnded => 'Terminal ended.';
+  @override
+  String get shellStopped => 'The shell stopped right away.';
+  @override
+  String shellFailed(String path) => 'Could not run the shell $path.';
+
+  // Penjelasan kegagalan koneksi.
+  @override
+  String get hostKeyChanged =>
+      "This server's identity has changed. Someone may be intercepting the connection. If the server really was reinstalled, open Edit host and delete its fingerprint.";
+  @override
+  String hostKeyDetail(String saved, String received) =>
+      'Saved: $saved\nReceived: $received';
+  @override
+  String get loginRejected =>
+      'Sign-in rejected. Check the username, password, or private key.';
+  @override
+  String get notTrusted => 'This server is not trusted.';
+  @override
+  String get keyUnreadable =>
+      'Could not open the private key. Check the key and its passphrase.';
+  @override
+  String get serverSilent =>
+      'The server is not responding. Make sure it is on and that your network or VPN is right.';
+  @override
+  String connectionRefused(int port) =>
+      'The server refused the connection on port $port. Make sure SSH is running and the port is right.';
+  @override
+  String addressNotFound(String address) =>
+      'Address $address was not found. Check the spelling.';
+  @override
+  String get serverUnreachable =>
+      'The server cannot be reached from this network.';
+  @override
+  String get connectionFailed => 'Could not connect to the server.';
+  @override
+  String get connectionCut =>
+      'The connection was lost before the terminal was ready.';
+
+  // Pengaturan.
+  @override
+  String get language => 'Language';
+  @override
+  String get appTheme => 'App theme';
+  @override
+  String get themeSystem => 'Match system';
+  @override
+  String get themeDark => 'Dark';
+  @override
+  String get themeLight => 'Light';
+  @override
+  String get terminalColors => 'Terminal colors';
+  @override
+  String get colorNight => 'Night';
+  @override
+  String get colorBlack => 'Black';
+  @override
+  String get colorLight => 'Light';
+  @override
+  String get fontSize => 'Font size';
+  @override
+  String get smallerFont => 'Smaller text';
+  @override
+  String get largerFont => 'Larger text';
+  @override
+  String get touchHint =>
+      'In the terminal, pinch with two fingers to change the text size. Press and hold to select text.';
+  @override
+  String get keyboardShortcuts => 'Keyboard shortcuts';
+  @override
+  String get switchSession => 'Switch session';
+  @override
+  String get goToSession => 'Go to session 1 to 9';
+  @override
+  String get copyAndPaste => 'Copy and paste';
+
+  // Baris tombol di layar sentuh, dibaca pembaca layar.
+  @override
+  String get interrupt => 'Stop the command, Ctrl C';
+  @override
+  String get arrowUp => 'Up arrow';
+  @override
+  String get arrowDown => 'Down arrow';
+  @override
+  String get arrowLeft => 'Left arrow';
+  @override
+  String get arrowRight => 'Right arrow';
+  @override
+  String get closeKeyboard => 'Close keyboard';
+  @override
+  String get openKeyboard => 'Open keyboard';
+  @override
+  String keyLocked(String name) => '$name, locked';
+}

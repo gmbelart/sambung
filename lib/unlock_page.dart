@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'github.dart';
 import 'quick_unlock.dart';
 import 'recovery_dialog.dart';
+import 'strings.dart';
 import 'sync_dialog.dart';
 import 'vault.dart';
 
@@ -43,7 +44,7 @@ class _UnlockPageState extends State<UnlockPage> {
   final _repeat = TextEditingController();
   late final bool _isNew = !widget.file.existsSync();
   bool _busy = false, _show = false;
-  String? _error;
+  Message? _error;
   SyncConfig? _sync;
   late bool _remember = widget.quick.enabled;
   late bool _trying = _canQuick && widget.auto;
@@ -71,13 +72,11 @@ class _UnlockPageState extends State<UnlockPage> {
       // Pengguna memilih mengetik master password.
     } on QuickUnlockStale {
       _canQuick = false;
-      _error =
-          'Kunci di perangkat ini sudah tidak berlaku. Masukkan master '
-          'password sekali lagi.';
+      _error = (tr) => tr.quickStale;
     } on QuickUnlockFailed catch (e) {
-      _error = '${e.message} Masukkan master password.';
+      _error = (tr) => tr.quickFailed(e.message(tr));
     } catch (e) {
-      _error = 'Brankas tidak bisa dibuka: $e';
+      _error = (tr) => tr.openFailed(explain(e, tr));
     }
     if (!mounted) return;
     if (vault != null) return widget.onUnlocked(vault);
@@ -100,14 +99,12 @@ class _UnlockPageState extends State<UnlockPage> {
         await showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Master password tetap diperlukan'),
-            content: Text(
-              '${e.message} Kamu bisa menyalakannya lagi di Pengaturan.',
-            ),
+            title: Text(context.tr.quickOffTitle),
+            content: Text(context.tr.quickOff(e.message(context.tr))),
             actions: [
               FilledButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Mengerti'),
+                child: Text(context.tr.gotIt),
               ),
             ],
           ),
@@ -128,10 +125,10 @@ class _UnlockPageState extends State<UnlockPage> {
     if (_busy) return;
     final password = _password.text;
     if (_isNew && password.length < 10) {
-      return setState(() => _error = 'Minimal 10 karakter');
+      return setState(() => _error = (tr) => tr.min10);
     }
     if (_isNew && password != _repeat.text) {
-      return setState(() => _error = 'Password tidak sama');
+      return setState(() => _error = (tr) => tr.passwordsDiffer);
     }
     setState(() {
       _busy = true;
@@ -151,9 +148,11 @@ class _UnlockPageState extends State<UnlockPage> {
       }
       if (mounted) await _finish(vault);
     } on WrongPassword {
-      if (mounted) setState(() => _error = 'Master password salah');
+      if (mounted) setState(() => _error = (tr) => tr.wrongMasterPassword);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Brankas tidak bisa dibuka: $e');
+      if (mounted) {
+        setState(() => _error = (tr) => tr.openFailed(explain(e, tr)));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -172,7 +171,9 @@ class _UnlockPageState extends State<UnlockPage> {
       final vault = await Vault.restore(widget.file, opened);
       if (mounted) await _finish(vault);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Brankas gagal dipulihkan: $e');
+      if (mounted) {
+        setState(() => _error = (tr) => tr.restoreFailed(explain(e, tr)));
+      }
     }
   }
 
@@ -189,7 +190,9 @@ class _UnlockPageState extends State<UnlockPage> {
       final vault = await Vault.install(widget.file, remote, result.config);
       if (mounted) await _finish(vault);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Brankas gagal disimpan: $e');
+      if (mounted) {
+        setState(() => _error = (tr) => tr.vaultSaveFailed(explain(e, tr)));
+      }
     }
   }
 
@@ -204,10 +207,10 @@ class _UnlockPageState extends State<UnlockPage> {
             : TextInputAction.done,
         decoration: InputDecoration(
           labelText: label,
-          helperText: first && _isNew ? 'Minimal 10 karakter' : null,
+          helperText: first && _isNew ? context.tr.min10 : null,
           suffixIcon: first
               ? IconButton(
-                  tooltip: _show ? 'Sembunyikan' : 'Tampilkan',
+                  tooltip: _show ? context.tr.hide : context.tr.show,
                   icon: Icon(
                     _show
                         ? Icons.visibility_off_outlined
@@ -226,6 +229,7 @@ class _UnlockPageState extends State<UnlockPage> {
     if (_trying) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
+    final tr = context.tr;
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
@@ -246,29 +250,21 @@ class _UnlockPageState extends State<UnlockPage> {
                   ),
                 ),
                 Text(
-                  _isNew ? 'Selamat datang di Sambung' : 'Buka Sambung',
+                  _isNew ? tr.welcome : tr.unlockSambung,
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 if (_sync != null)
-                  const Text(
-                    'GitHub tersambung, tapi belum ada brankas di sana.',
-                    textAlign: TextAlign.center,
-                  ),
-                if (_isNew)
-                  const Text(
-                    'Buat satu master password untuk mengamankan semua host dan '
-                    'key.',
-                    textAlign: TextAlign.center,
-                  ),
-                _field(_password, 'Master password', first: true),
-                if (_isNew) _field(_repeat, 'Ulangi master password'),
+                  Text(tr.githubEmpty, textAlign: TextAlign.center),
+                if (_isNew) Text(tr.createIntro, textAlign: TextAlign.center),
+                _field(_password, tr.masterPassword, first: true),
+                if (_isNew) _field(_repeat, tr.repeatMasterPassword),
                 if (widget.quick.supported)
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
-                    title: Text(widget.quick.label),
-                    subtitle: Text(widget.quick.explanation),
+                    title: Text(widget.quick.label(tr)),
+                    subtitle: Text(widget.quick.explanation(tr)),
                     value: _remember,
                     onChanged: _busy
                         ? null
@@ -276,7 +272,7 @@ class _UnlockPageState extends State<UnlockPage> {
                   ),
                 if (_error != null)
                   Text(
-                    _error!,
+                    _error!(tr),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),
@@ -285,28 +281,36 @@ class _UnlockPageState extends State<UnlockPage> {
                   onPressed: _busy ? null : _submit,
                   child: Text(
                     _busy
-                        ? 'Memproses...'
+                        ? tr.processing
                         : _isNew
-                        ? 'Buat brankas'
-                        : 'Buka',
+                        ? tr.createVault
+                        : tr.unlock,
                   ),
                 ),
                 if (_canQuick && widget.quick.asksUser)
                   TextButton.icon(
                     onPressed: _busy ? null : _quick,
                     icon: const Icon(Icons.fingerprint),
-                    label: const Text('Pakai sidik jari atau PIN'),
+                    label: Text(tr.useFingerprint),
                   ),
                 if (!_isNew)
                   TextButton(
                     onPressed: _busy ? null : _recover,
-                    child: const Text('Lupa master password?'),
+                    child: Text(tr.forgotMasterPassword),
                   ),
                 if (_isNew && _sync == null && widget.github.configured)
                   TextButton(
                     onPressed: _busy ? null : _fromGitHub,
-                    child: const Text('Sudah punya brankas? Ambil dari GitHub'),
+                    child: Text(tr.fromGitHub),
                   ),
+                // Di HP, Pengaturan baru bisa dibuka setelah brankas terbuka.
+                for (final l in Language.values)
+                  if (l != widget.quick.prefs.language)
+                    TextButton.icon(
+                      icon: const Icon(Icons.translate),
+                      label: Text(l.endonym),
+                      onPressed: () => widget.quick.prefs.language = l,
+                    ),
               ],
             ),
           ),

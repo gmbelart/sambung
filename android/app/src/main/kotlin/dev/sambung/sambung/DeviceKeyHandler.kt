@@ -25,6 +25,8 @@ import javax.crypto.spec.GCMParameterSpec
  *
  * Kode galat: "batal", "tidak_tersedia" (HP tanpa kunci layar), dan "rusak"
  * (kuncinya hilang, misalnya setelah kunci layar dihapus).
+ *
+ * Tulisan di jendela sistem dikirim dari Dart supaya mengikuti bahasa aplikasi.
  */
 class DeviceKeyHandler(private val activity: Activity) : MethodChannel.MethodCallHandler {
     private val prefs = activity.getSharedPreferences("kunci_perangkat", Context.MODE_PRIVATE)
@@ -41,9 +43,9 @@ class DeviceKeyHandler(private val activity: Activity) : MethodChannel.MethodCal
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || !isSecure()) {
                     result.error(if (call.method == "read") BROKEN else UNAVAILABLE, null, null)
                 } else if (call.method == "read") {
-                    read(result)
+                    read(call, result)
                 } else {
-                    write(call.arguments as String, result)
+                    write(call, result)
                 }
             }
             else -> result.notImplemented()
@@ -58,7 +60,7 @@ class DeviceKeyHandler(private val activity: Activity) : MethodChannel.MethodCal
         keyStore.deleteEntry(ALIAS)
     }
 
-    private fun read(result: MethodChannel.Result) {
+    private fun read(call: MethodCall, result: MethodChannel.Result) {
         val cipher = Cipher.getInstance(ALGORITHM)
         val data: ByteArray
         try {
@@ -71,7 +73,7 @@ class DeviceKeyHandler(private val activity: Activity) : MethodChannel.MethodCal
         } catch (e: Exception) {
             return result.error(BROKEN, e.toString(), null)
         }
-        authenticate(cipher, result) {
+        authenticate(cipher, call, result) {
             try {
                 result.success(String(it.doFinal(data), Charsets.UTF_8))
             } catch (e: Exception) {
@@ -80,7 +82,7 @@ class DeviceKeyHandler(private val activity: Activity) : MethodChannel.MethodCal
         }
     }
 
-    private fun write(value: String, result: MethodChannel.Result) {
+    private fun write(call: MethodCall, result: MethodChannel.Result) {
         val cipher = Cipher.getInstance(ALGORITHM)
         try {
             clear()
@@ -89,9 +91,9 @@ class DeviceKeyHandler(private val activity: Activity) : MethodChannel.MethodCal
             // Android 9 dan 10 menolak bila belum ada sidik jari terdaftar.
             return result.error(UNAVAILABLE, e.toString(), null)
         }
-        authenticate(cipher, result) {
+        authenticate(cipher, call, result) {
             try {
-                val data = it.doFinal(value.toByteArray(Charsets.UTF_8))
+                val data = it.doFinal(call.argument<String>("value")!!.toByteArray(Charsets.UTF_8))
                 prefs.edit()
                     .putString(DATA, Base64.encodeToString(data, Base64.NO_WRAP))
                     .putString(IV, Base64.encodeToString(it.iv, Base64.NO_WRAP))
@@ -128,17 +130,18 @@ class DeviceKeyHandler(private val activity: Activity) : MethodChannel.MethodCal
 
     private fun authenticate(
         cipher: Cipher,
+        call: MethodCall,
         result: MethodChannel.Result,
         onSuccess: (Cipher) -> Unit,
     ) {
         val executor = activity.mainExecutor
         val prompt = BiometricPrompt.Builder(activity)
-            .setTitle("Buka Sambung")
-            .setSubtitle("Pakai sidik jari atau kunci layar")
+            .setTitle(call.argument<String>("title")!!)
+            .setSubtitle(call.argument<String>("subtitle")!!)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             prompt.setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
         } else {
-            prompt.setNegativeButton("Batal", executor) { _, _ ->
+            prompt.setNegativeButton(call.argument<String>("cancel")!!, executor) { _, _ ->
                 result.error(CANCELLED, null, null)
             }
         }

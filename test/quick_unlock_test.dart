@@ -145,7 +145,7 @@ void main() {
     final first = await page(tester);
     await settle(tester);
     await tester.enterText(find.byType(TextField), 'p');
-    await tester.tap(find.text('Buka'));
+    await tester.tap(find.text('Unlock'));
     await settle(tester);
     expect(first, hasLength(1));
     expect(store.value, isNotNull);
@@ -171,7 +171,7 @@ void main() {
     expect(opened, isEmpty);
     expect(find.byType(TextField), findsOneWidget);
     store.error = null;
-    await tester.tap(find.text('Pakai sidik jari atau PIN'));
+    await tester.tap(find.text('Use fingerprint or PIN'));
     await settle(tester);
     expect(opened, hasLength(1));
   });
@@ -198,10 +198,10 @@ void main() {
     final opened = await page(tester);
     await settle(tester);
     await tester.enterText(find.byType(TextField), 'p');
-    await tester.tap(find.text('Buka'));
+    await tester.tap(find.text('Unlock'));
     await settle(tester);
-    expect(find.textContaining('Aktifkan dulu kunci layar'), findsOneWidget);
-    await tester.tap(find.text('Mengerti'));
+    expect(find.textContaining('Set up a screen lock'), findsOneWidget);
+    await tester.tap(find.text('Got it'));
     await settle(tester);
     expect(opened, hasLength(1));
     expect(prefs.quickUnlock, isFalse);

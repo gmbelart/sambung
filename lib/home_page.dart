@@ -9,6 +9,7 @@ import 'palette.dart';
 import 'prefs.dart';
 import 'quick_unlock.dart';
 import 'settings_dialog.dart';
+import 'strings.dart';
 import 'sync.dart';
 import 'sync_dialog.dart';
 import 'target.dart';
@@ -119,7 +120,7 @@ class _HomePageState extends State<HomePage> {
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(context, false),
-                    child: const Text('Batal'),
+                    child: Text(context.tr.cancel),
                   ),
                   FilledButton(
                     style: danger
@@ -137,15 +138,19 @@ class _HomePageState extends State<HomePage> {
           ) ==
           true;
 
-  Future<bool> _confirmHostKey(Host host, String type, String fingerprint) =>
-      _ask(
-        'Percaya server ini?',
-        'Pertama kali terhubung ke ${host.address}.\n\n$type\n$fingerprint\n\n'
-            'Cocokkan dengan sidik jari di server bila bisa.',
-        'Percaya',
+  Future<bool> _confirmHostKey(
+    Host host,
+    String type,
+    String fingerprint,
+  ) async =>
+      mounted &&
+      await _ask(
+        context.tr.trustTitle,
+        context.tr.trustBody(host.address, '$type\n$fingerprint'),
+        context.tr.trust,
       );
 
-  Future<String?> _askSecret(Host host, String prompt, {bool echo = false}) =>
+  Future<String?> _askSecret(Host host, String? prompt, {bool echo = false}) =>
       mounted
       ? showDialog<String>(
           context: context,
@@ -231,7 +236,8 @@ class _HomePageState extends State<HomePage> {
   /// Nomor urut bila satu host dibuka beberapa kali.
   String _title(Session s) {
     final same = _sessions.where((o) => o.id == s.id).toList();
-    return same.length < 2 ? s.label : '${s.label} (${same.indexOf(s) + 1})';
+    final label = s.label(context.tr);
+    return same.length < 2 ? label : '$label (${same.indexOf(s) + 1})';
   }
 
   Future<void> _lock() async {
@@ -241,9 +247,9 @@ class _HomePageState extends State<HomePage> {
         .length;
     if (open == 0 ||
         await _ask(
-          'Kunci dan putuskan?',
-          '$open sesi SSH yang masih tersambung akan diputus.',
-          'Kunci',
+          context.tr.lockAndDisconnect,
+          context.tr.lockWarning(open),
+          context.tr.lock,
           danger: true,
         )) {
       widget.onLock();
@@ -305,7 +311,7 @@ class _HomePageState extends State<HomePage> {
         await _edit(
           host: Host(
             id: randomId(),
-            label: '${h.label} (salinan)',
+            label: context.tr.copyOf(h.label),
             address: h.address,
             username: h.username,
             port: h.port,
@@ -319,10 +325,9 @@ class _HomePageState extends State<HomePage> {
         );
       case HostAction.delete:
         if (await _ask(
-          'Hapus ${h.label}?',
-          '${h.username}@${h.address} dan password atau key-nya akan dihapus '
-              'dari brankas.',
-          'Hapus',
+          context.tr.deleteHost(h.label),
+          context.tr.deleteHostBody('${h.username}@${h.address}'),
+          context.tr.delete,
           danger: true,
         )) {
           await _persist(() => _vault.remove(h.id));
@@ -336,8 +341,10 @@ class _HomePageState extends State<HomePage> {
       return true;
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Gagal menyimpan: $e')));
+        final tr = context.tr;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(tr.saveFailed(explain(e, tr)))));
       }
       return false;
     }
@@ -352,6 +359,7 @@ class _HomePageState extends State<HomePage> {
   );
 
   Future<void> _palette() async {
+    final tr = context.tr;
     await showDialog<void>(
       context: context,
       builder: (_) => CommandPalette(
@@ -360,10 +368,10 @@ class _HomePageState extends State<HomePage> {
           return t == null || _locked
               ? null
               : Command(
-                  'Sambungkan ke ${t.address}',
+                  tr.connectTo(t.address),
                   Icons.bolt,
                   () => _quickConnect(t),
-                  subtitle: '${t.username}, port ${t.port}',
+                  subtitle: tr.userAndPort(t.username, t.port),
                 );
         },
         commands: [
@@ -373,12 +381,12 @@ class _HomePageState extends State<HomePage> {
                 _title(s),
                 Icons.terminal,
                 () => _select(s),
-                subtitle: 'Sesi terbuka',
+                subtitle: tr.sessionOpen,
               ),
           if (hasLocalShell)
-            Command('Terminal lokal baru', Icons.terminal, _openLocal),
+            Command(tr.newLocalTerminal, Icons.terminal, _openLocal),
           if (_locked)
-            Command('Buka brankas', Icons.lock_open, () => _select(null))
+            Command(tr.unlockVault, Icons.lock_open, () => _select(null))
           else ...[
             for (final h in _vault.hosts)
               Command(
@@ -387,11 +395,11 @@ class _HomePageState extends State<HomePage> {
                 () => _connect(h),
                 subtitle: '${h.username}@${h.address}',
               ),
-            Command('Host baru', Icons.add, _edit),
-            Command('Daftar host', Icons.grid_view, () => _select(null)),
+            Command(tr.newHost, Icons.add, _edit),
+            Command(tr.hostList, Icons.grid_view, () => _select(null)),
           ],
-          Command('Pengaturan', Icons.tune, _settings),
-          if (!_locked) Command('Kunci brankas', Icons.lock_outline, _lock),
+          Command(tr.settings, Icons.tune, _settings),
+          if (!_locked) Command(tr.lockVault, Icons.lock_outline, _lock),
         ],
       ),
     );
@@ -465,15 +473,15 @@ class _HomePageState extends State<HomePage> {
                     listenable: s,
                     builder: (context, _) => ListTile(
                       selected: s == _active,
-                      leading: HostAvatar(s.label),
+                      leading: HostAvatar(s.label(context.tr)),
                       title: Text(
                         _title(s),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      subtitle: Text(s.statusText),
+                      subtitle: Text(s.statusText(context.tr)),
                       trailing: IconButton(
-                        tooltip: 'Tutup ${_title(s)}',
+                        tooltip: context.tr.closeNamed(_title(s)),
                         icon: const Icon(Icons.close),
                         onPressed: () {
                           _close(s);
@@ -494,7 +502,7 @@ class _HomePageState extends State<HomePage> {
                       width: 40,
                       child: Icon(Icons.terminal),
                     ),
-                    title: const Text('Terminal lokal baru'),
+                    title: Text(context.tr.newLocalTerminal),
                     onTap: () {
                       Navigator.pop(sheet);
                       _openLocal();
@@ -502,7 +510,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ListTile(
                   leading: const SizedBox(width: 40, child: Icon(Icons.add)),
-                  title: const Text('Sambungan baru'),
+                  title: Text(context.tr.newConnection),
                   onTap: () {
                     Navigator.pop(sheet);
                     _select(null);
@@ -520,13 +528,13 @@ class _HomePageState extends State<HomePage> {
     if (widget.sync case final sync? when sync.github.configured)
       SyncButton(sync),
     IconButton(
-      tooltip: 'Pengaturan',
+      tooltip: context.tr.settings,
       icon: const Icon(Icons.tune),
       onPressed: _settings,
     ),
     if (!_locked)
       IconButton(
-        tooltip: 'Kunci brankas (memutus semua sesi SSH)',
+        tooltip: context.tr.lockVaultHint,
         icon: const Icon(Icons.lock_outline),
         onPressed: _lock,
       ),
@@ -540,8 +548,8 @@ class _HomePageState extends State<HomePage> {
         children: [
           const SizedBox(width: 8),
           _Tab(
-            title: 'Host',
-            tooltip: 'Daftar host (Ctrl+Shift+H)',
+            title: context.tr.hosts,
+            tooltip: '${context.tr.hostList} (Ctrl+Shift+H)',
             icon: Icon(
               _locked ? Icons.lock_outline : Icons.dns_outlined,
               size: 18,
@@ -559,7 +567,9 @@ class _HomePageState extends State<HomePage> {
                     listenable: s,
                     builder: (_, _) => _Tab(
                       title: _title(s),
-                      tooltip: '${s.subtitle}, ${s.statusText.toLowerCase()}',
+                      tooltip:
+                          '${s.subtitle}, '
+                          '${s.statusText(context.tr).toLowerCase()}',
                       icon: _StatusIcon(s),
                       active: s == _active,
                       onTap: () => _select(s),
@@ -568,13 +578,13 @@ class _HomePageState extends State<HomePage> {
                   ),
                 if (hasLocalShell)
                   IconButton(
-                    tooltip: 'Terminal lokal baru (Ctrl+Shift+T)',
+                    tooltip: '${context.tr.newLocalTerminal} (Ctrl+Shift+T)',
                     icon: const Icon(Icons.add),
                     onPressed: _openLocal,
                   )
                 else if (_active != null)
                   IconButton(
-                    tooltip: 'Sambungan baru (Ctrl+Shift+T)',
+                    tooltip: '${context.tr.newConnection} (Ctrl+Shift+T)',
                     icon: const Icon(Icons.add),
                     onPressed: () => _select(null),
                   ),
@@ -582,7 +592,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           IconButton(
-            tooltip: 'Cari apa saja (Ctrl+Shift+K)',
+            tooltip: '${context.tr.searchAnything} (Ctrl+Shift+K)',
             icon: const Icon(Icons.search),
             onPressed: _palette,
           ),
@@ -597,11 +607,11 @@ class _HomePageState extends State<HomePage> {
     final s = _active;
     if (s == null) {
       return AppBar(
-        title: const Text('Host'),
+        title: Text(context.tr.hosts),
         actions: [
           if (hasLocalShell)
             IconButton(
-              tooltip: 'Terminal lokal baru (Ctrl+Shift+T)',
+              tooltip: '${context.tr.newLocalTerminal} (Ctrl+Shift+T)',
               icon: const Icon(Icons.terminal),
               onPressed: _openLocal,
             ),
@@ -613,7 +623,7 @@ class _HomePageState extends State<HomePage> {
       toolbarHeight: 52,
       titleSpacing: 0,
       leading: IconButton(
-        tooltip: 'Daftar host',
+        tooltip: context.tr.hostList,
         icon: const Icon(Icons.arrow_back),
         onPressed: () => _select(null),
       ),
@@ -644,22 +654,24 @@ class _HomePageState extends State<HomePage> {
       ),
       actions: [
         PopupMenuButton<VoidCallback>(
-          tooltip: 'Menu sesi',
+          tooltip: context.tr.sessionMenu,
           onSelected: (run) => run(),
           itemBuilder: (_) => [
             PopupMenuItem(
               value: s is SshSession ? () => _connect(s.host) : _openLocal,
-              child: const Text('Duplikat sesi'),
+              child: Text(context.tr.duplicateSession),
             ),
             if (s is SshSession)
               PopupMenuItem(
                 value: () => _editSession(s),
-                child: Text(s.saved ? 'Ubah host' : 'Simpan host'),
+                child: Text(
+                  s.saved ? context.tr.editHost : context.tr.saveHost,
+                ),
               ),
-            PopupMenuItem(value: _settings, child: const Text('Pengaturan')),
+            PopupMenuItem(value: _settings, child: Text(context.tr.settings)),
             PopupMenuItem(
               value: () => _close(s),
-              child: const Text('Tutup sesi'),
+              child: Text(context.tr.closeSession),
             ),
           ],
         ),
@@ -680,11 +692,13 @@ class _HomePageState extends State<HomePage> {
           iconColor: c.onPrimaryContainer,
           leading: const Icon(Icons.terminal),
           title: Text(
-            one ? _title(_sessions.first) : '${_sessions.length} sesi terbuka',
+            one
+                ? _title(_sessions.first)
+                : context.tr.openSessions(_sessions.length),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          subtitle: one ? const Text('Kembali ke terminal') : null,
+          subtitle: one ? Text(context.tr.backToTerminal) : null,
           trailing: Icon(one ? Icons.arrow_forward : Icons.expand_less),
           onTap: one ? () => _select(_sessions.first) : _switcher,
         ),
@@ -706,13 +720,13 @@ class _HomePageState extends State<HomePage> {
           padding: const EdgeInsets.only(left: 16),
           child: Row(
             children: [
-              const Expanded(child: Text('Simpan host ini untuk nanti?')),
+              Expanded(child: Text(context.tr.offerSaveHost)),
               TextButton(
                 onPressed: () => _editSession(s),
-                child: const Text('Simpan'),
+                child: Text(context.tr.save),
               ),
               IconButton(
-                tooltip: 'Tidak perlu',
+                tooltip: context.tr.dismiss,
                 icon: const Icon(Icons.close),
                 onPressed: () => setState(() => _dismissed.add(s)),
               ),
@@ -743,7 +757,7 @@ class _HomePageState extends State<HomePage> {
           floatingActionButton: narrow && active == null && !_locked
               ? FloatingActionButton.extended(
                   icon: const Icon(Icons.add),
-                  label: const Text('Host baru'),
+                  label: Text(context.tr.newHost),
                   onPressed: _edit,
                 )
               : null,
@@ -815,7 +829,7 @@ class _StatusIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     return Semantics(
-      label: session.statusText,
+      label: session.statusText(context.tr),
       child: SizedBox.square(
         dimension: 18,
         child: switch (session.status) {
@@ -905,7 +919,7 @@ class _Tab extends StatelessWidget {
                   ),
                   if (onClose != null)
                     IconButton(
-                      tooltip: 'Tutup $title',
+                      tooltip: context.tr.closeNamed(title),
                       iconSize: 16,
                       constraints: const BoxConstraints.tightFor(
                         width: 32,
@@ -932,7 +946,7 @@ class _Tab extends StatelessWidget {
 class _SecretDialog extends StatefulWidget {
   const _SecretDialog(this.host, this.prompt, {required this.echo});
   final Host host;
-  final String prompt;
+  final String? prompt;
   final bool echo;
 
   @override
@@ -951,7 +965,7 @@ class _SecretDialogState extends State<_SecretDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text('Masuk ke ${widget.host.label}'),
+    title: Text(context.tr.signInTo(widget.host.label)),
     content: SizedBox(
       width: 400,
       child: Column(
@@ -968,9 +982,9 @@ class _SecretDialogState extends State<_SecretDialog> {
             enableSuggestions: false,
             onSubmitted: (v) => Navigator.pop(context, v),
             decoration: InputDecoration(
-              labelText: widget.prompt,
+              labelText: widget.prompt ?? context.tr.password,
               suffixIcon: IconButton(
-                tooltip: _show ? 'Sembunyikan' : 'Tampilkan',
+                tooltip: _show ? context.tr.hide : context.tr.show,
                 icon: Icon(
                   _show
                       ? Icons.visibility_off_outlined
@@ -986,11 +1000,11 @@ class _SecretDialogState extends State<_SecretDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Batal'),
+        child: Text(context.tr.cancel),
       ),
       FilledButton(
         onPressed: () => Navigator.pop(context, _text.text),
-        child: const Text('Masuk'),
+        child: Text(context.tr.signIn),
       ),
     ],
   );

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'prefs.dart';
 import 'secret_store.dart';
+import 'strings.dart';
 import 'vault.dart';
 
 class QuickUnlockCancelled implements Exception {}
@@ -10,16 +11,15 @@ class QuickUnlockCancelled implements Exception {}
 /// Kunci yang tersimpan sudah tidak cocok dengan brankas.
 class QuickUnlockStale implements Exception {}
 
-class QuickUnlockFailed implements Exception {
-  QuickUnlockFailed(this.message);
-  final String message;
+class QuickUnlockFailed extends AppException {
+  const QuickUnlockFailed(super.message);
 }
 
 /// Membuka brankas tanpa mengetik master password di perangkat ini. Yang
 /// disimpan adalah kunci brankas, bukan master password-nya.
 class QuickUnlock {
   QuickUnlock(this.prefs, {SecretStore? store, bool? asksUser})
-    : _store = store ?? SecretStore.forPlatform(),
+    : _store = store ?? SecretStore.forPlatform(() => prefs.language.strings),
       asksUser = asksUser ?? Platform.isAndroid;
 
   final Prefs prefs;
@@ -33,12 +33,10 @@ class QuickUnlock {
   /// Bawaannya menyala, tapi baru berlaku setelah master password dimasukkan.
   bool get enabled => supported && prefs.quickUnlock;
 
-  String get label =>
-      asksUser ? 'Buka dengan sidik jari atau PIN HP' : 'Ingat di komputer ini';
+  String label(Strings tr) => asksUser ? tr.quickPhone : tr.quickComputer;
 
-  String get explanation => asksUser
-      ? 'Master password tidak perlu diketik lagi di HP ini.'
-      : 'Siapa pun yang memakai akun komputermu bisa membuka Sambung.';
+  String explanation(Strings tr) =>
+      asksUser ? tr.quickPhoneHint : tr.quickComputerHint;
 
   /// Null bila belum ada kunci yang tersimpan.
   Future<Vault?> open(File file) => _guard((store) async {
@@ -80,12 +78,10 @@ class QuickUnlock {
     } on SecretCancelled {
       throw QuickUnlockCancelled();
     } on SecretBroken {
-      throw QuickUnlockFailed('Penyimpanan aman di HP ini tidak bisa dipakai.');
+      throw QuickUnlockFailed((tr) => tr.secureStorageBroken);
     } on SecretUnavailable {
       throw QuickUnlockFailed(
-        asksUser
-            ? 'Aktifkan dulu kunci layar atau sidik jari di pengaturan HP.'
-            : 'Keyring komputer ini terkunci atau tidak tersedia.',
+        (tr) => asksUser ? tr.needScreenLock : tr.keyringUnavailable,
       );
     }
   }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'strings.dart';
+
 /// Satu pilihan di palet perintah.
 class Command {
   const Command(this.title, this.icon, this.run, {this.subtitle = ''});
@@ -86,9 +88,9 @@ class _CommandPaletteState extends State<CommandPalette> {
                 child: TextField(
                   controller: _query,
                   autofocus: true,
-                  decoration: const InputDecoration(
-                    hintText: 'Cari sesi, host, atau perintah',
-                    prefixIcon: Icon(Icons.search),
+                  decoration: InputDecoration(
+                    hintText: context.tr.searchCommands,
+                    prefixIcon: const Icon(Icons.search),
                   ),
                   onChanged: (_) => setState(() => _index = 0),
                   onSubmitted: (_) {
@@ -97,9 +99,9 @@ class _CommandPaletteState extends State<CommandPalette> {
                 ),
               ),
               if (found.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(24, 12, 24, 28),
-                  child: Text('Tidak ada yang cocok'),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+                  child: Text(context.tr.nothingMatches),
                 )
               else
                 Flexible(

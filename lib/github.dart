@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'strings.dart';
+
 /// Identitas GitHub App. Keduanya bukan rahasia dan boleh ada di kode.
 const githubClientId = String.fromEnvironment(
   'GITHUB_CLIENT_ID',
@@ -69,12 +71,9 @@ class RemoteFile {
   final String text, sha;
 }
 
-class GitHubException implements Exception {
-  const GitHubException(this.message, [this.status = 0]);
-  final String message;
+class GitHubException extends AppException {
+  const GitHubException(super.message, [this.status = 0]);
   final int status;
-  @override
-  String toString() => message;
 }
 
 /// Login tidak berlaku lagi dan harus diulang.
@@ -181,9 +180,7 @@ class GitHub {
     );
     if (status == 404) return null;
     if (repo['private'] != true) {
-      throw const GitHubException(
-        'Repo $vaultRepo bersifat publik. Ubah menjadi private dulu.',
-      );
+      throw GitHubException((tr) => tr.repoPublic(vaultRepo));
     }
     return repo['full_name'];
   }
@@ -220,7 +217,7 @@ class GitHub {
       '/repos/${config.repo}/contents/$_vaultPath',
       config,
       body: {
-        'message': 'Perbarui brankas',
+        'message': 'Update vault',
         'content': base64.encode(utf8.encode(text)),
         'sha': ?sha,
       },
@@ -228,10 +225,7 @@ class GitHub {
     );
     if (status == 409 || status == 422) throw RemoteChanged();
     if (status == 404) {
-      throw const GitHubException(
-        'Repo brankas tidak ditemukan atau aksesnya dicabut',
-        404,
-      );
+      throw GitHubException((tr) => tr.repoGone, 404);
     }
   }
 
@@ -244,11 +238,13 @@ class GitHub {
         : null,
   );
 
-  GitHubException _loginError(Object error) => GitHubException(switch (error) {
-    'expired_token' => 'Kode sudah kedaluwarsa. Coba lagi.',
-    'access_denied' => 'Login dibatalkan di GitHub.',
-    _ => 'Login GitHub gagal: $error',
-  });
+  GitHubException _loginError(Object error) => GitHubException(
+    (tr) => switch (error) {
+      'expired_token' => tr.codeExpired,
+      'access_denied' => tr.loginCancelled,
+      _ => tr.loginFailed('$error'),
+    },
+  );
 
   Future<Map<String, dynamic>> _oauth(
     String path,
@@ -263,7 +259,7 @@ class GitHub {
         (status == 200 || json['error'] != null)) {
       return json;
     }
-    throw GitHubException('GitHub menjawab status $status', status);
+    throw GitHubException((tr) => tr.githubStatus(status), status);
   }
 
   Future<(int, Map<String, dynamic>)> _call(
@@ -283,7 +279,7 @@ class GitHub {
     if (status == 401) throw LoginRequired();
     if (status >= 300 && !allow.contains(status)) {
       throw GitHubException(
-        'GitHub menjawab $status: ${map['message'] ?? 'tanpa keterangan'}',
+        (tr) => tr.githubError(status, map['message']?.toString()),
         status,
       );
     }

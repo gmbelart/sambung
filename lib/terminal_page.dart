@@ -13,6 +13,7 @@ import 'package:xterm/src/ui/input_map.dart';
 import 'package:xterm/xterm.dart';
 
 import 'prefs.dart';
+import 'strings.dart';
 import 'terminal_input.dart';
 import 'theme.dart';
 import 'vault.dart';
@@ -36,10 +37,11 @@ typedef ConfirmHostKey = Future<bool> Function(
   String fingerprint,
 );
 
-/// Meminta jawaban rahasia ke pengguna, null bila dibatalkan.
+/// Meminta jawaban rahasia ke pengguna, null bila dibatalkan. [prompt] adalah
+/// pertanyaan dari server, atau null untuk password biasa.
 typedef AskSecret = Future<String?> Function(
   Host host,
-  String prompt, {
+  String? prompt, {
   bool echo,
 });
 
@@ -65,7 +67,7 @@ abstract class Session extends ChangeNotifier {
   SessionStatus status = SessionStatus.connecting;
 
   /// Penjelasan saat gagal, dan detail teknisnya.
-  String message = '', detail = '';
+  Message? message, detail;
 
   Sticky ctrl = Sticky.off, alt = Sticky.off;
 
@@ -74,14 +76,14 @@ abstract class Session extends ChangeNotifier {
 
   /// Tab dengan id yang sama diberi nomor urut.
   String get id;
-  String get label;
+  String label(Strings tr);
 
   /// Keterangan di bawah nama, misalnya alamat server.
   String get subtitle;
-  String get statusText;
+  String statusText(Strings tr);
 
   /// Tulisan tombol untuk memulai lagi sesi yang sudah selesai.
-  String get restartText;
+  String restartText(Strings tr);
 
   void reconnect();
 
@@ -90,7 +92,7 @@ abstract class Session extends ChangeNotifier {
   void release();
 
   @protected
-  void setStatus(SessionStatus s, [String text = '', String more = '']) {
+  void setStatus(SessionStatus s, [Message? text, Message? more]) {
     status = s;
     message = text;
     detail = more;
@@ -264,21 +266,21 @@ class SshSession extends Session {
   String get id => host.id;
 
   @override
-  String get label => host.label;
+  String label(Strings tr) => host.label;
 
   @override
   String get subtitle => '${host.username}@${host.address}:${host.port}';
 
   @override
-  String get statusText => switch (status) {
-    SessionStatus.connecting => 'Menghubungkan',
-    SessionStatus.connected => 'Tersambung',
-    SessionStatus.ended => 'Selesai',
-    SessionStatus.failed => 'Gagal',
+  String statusText(Strings tr) => switch (status) {
+    SessionStatus.connecting => tr.connecting,
+    SessionStatus.connected => tr.connected,
+    SessionStatus.ended => tr.ended,
+    SessionStatus.failed => tr.failed,
   };
 
   @override
-  String get restartText => 'Sambung lagi';
+  String restartText(Strings tr) => tr.connectAgain;
 
   @override
   void reconnect() {
@@ -296,7 +298,7 @@ class SshSession extends Session {
   Future<String?> _password() async {
     if (host.password.isNotEmpty) return host.password;
     if (typedPassword.isNotEmpty) return typedPassword;
-    final answer = await askSecret(host, 'Password');
+    final answer = await askSecret(host, null);
     if (answer != null) typedPassword = answer;
     return answer;
   }
@@ -319,7 +321,7 @@ class SshSession extends Session {
     final attempt = ++_attempt;
     bool stale() => _closed || attempt != _attempt;
     final host = this.host;
-    var rejected = '';
+    Message? rejected;
     SSHClient? client;
     setStatus(SessionStatus.connecting);
     try {
@@ -346,7 +348,8 @@ class SshSession extends Session {
           final print = utf8.decode(bytes);
           if (host.fingerprint == print) return true;
           if (host.fingerprint.isNotEmpty) {
-            rejected = 'Tersimpan: ${host.fingerprint}\nDiterima: $print';
+            final saved = host.fingerprint;
+            rejected = (tr) => tr.hostKeyDetail(saved, print);
             return false;
           }
           if (!await confirmHostKey(host, type, print)) return false;
@@ -391,7 +394,7 @@ class SshSession extends Session {
       final dropped = shell.exitCode == null && shell.exitSignal == null;
       setStatus(
         SessionStatus.ended,
-        dropped ? 'Koneksi terputus.' : 'Sesi selesai.',
+        (tr) => dropped ? tr.connectionLost : tr.sessionEnded,
       );
     } catch (e) {
       if (stale()) {
@@ -399,46 +402,38 @@ class SshSession extends Session {
         return;
       }
       _stop(client);
-      if (rejected.isNotEmpty) {
-        setStatus(
-          SessionStatus.failed,
-          'Identitas server ini berubah. Bisa jadi ada yang menyadap koneksi. '
-          'Jika server memang dipasang ulang, buka Ubah host lalu hapus sidik '
-          'jarinya.',
-          rejected,
-        );
+      if (rejected != null) {
+        setStatus(SessionStatus.failed, (tr) => tr.hostKeyChanged, rejected);
       } else {
         if (e is SSHAuthError) typedPassword = '';
-        setStatus(SessionStatus.failed, _explain(e, host), '$e');
+        setStatus(SessionStatus.failed, _explain(e, host), (_) => '$e');
       }
     }
   }
 
-  static String _explain(Object e, Host host) {
+  static Message _explain(Object e, Host host) {
     final text = '$e'.toLowerCase();
     if (e is SSHAuthError) {
-      return 'Login ditolak. Periksa username, password, atau private key.';
+      return (tr) => tr.loginRejected;
     }
-    if (e is SSHHostkeyError) return 'Server ini tidak dipercaya.';
+    if (e is SSHHostkeyError) return (tr) => tr.notTrusted;
     if (e is SSHKeyDecodeError) {
-      return 'Private key tidak bisa dibuka. Periksa key dan passphrase-nya.';
+      return (tr) => tr.keyUnreadable;
     }
     if (e is TimeoutException || text.contains('timed out')) {
-      return 'Server tidak menjawab. Pastikan server menyala dan jaringan atau '
-          'VPN sudah benar.';
+      return (tr) => tr.serverSilent;
     }
     if (text.contains('refused')) {
-      return 'Server menolak koneksi di port ${host.port}. Pastikan SSH aktif '
-          'dan port-nya benar.';
+      return (tr) => tr.connectionRefused(host.port);
     }
     if (text.contains('host lookup')) {
-      return 'Alamat ${host.address} tidak ditemukan. Periksa penulisannya.';
+      return (tr) => tr.addressNotFound(host.address);
     }
     if (text.contains('unreachable')) {
-      return 'Server tidak terjangkau dari jaringan ini.';
+      return (tr) => tr.serverUnreachable;
     }
-    if (e is SocketException) return 'Koneksi ke server gagal.';
-    return 'Koneksi terputus sebelum terminal siap.';
+    if (e is SocketException) return (tr) => tr.connectionFailed;
+    return (tr) => tr.connectionCut;
   }
 
   void _stop(SSHClient? client) {
@@ -526,16 +521,16 @@ class _TerminalPaneState extends State<TerminalPane> {
         PopupMenuItem(
           enabled: hasSelection,
           onTap: _s.copy,
-          child: const _MenuRow(Icons.copy, 'Salin', 'Ctrl+Shift+C'),
+          child: _MenuRow(Icons.copy, context.tr.copy, 'Ctrl+Shift+C'),
         ),
         PopupMenuItem(
           enabled: _s.status == SessionStatus.connected,
           onTap: _s.paste,
-          child: const _MenuRow(Icons.paste, 'Tempel', 'Ctrl+Shift+V'),
+          child: _MenuRow(Icons.paste, context.tr.paste, 'Ctrl+Shift+V'),
         ),
         PopupMenuItem(
           onTap: _s.selectAll,
-          child: const _MenuRow(Icons.select_all, 'Pilih semua', ''),
+          child: _MenuRow(Icons.select_all, context.tr.selectAll, ''),
         ),
       ],
     );
@@ -744,14 +739,14 @@ class _SelectionBar extends StatelessWidget {
             children: [
               TextButton.icon(
                 icon: const Icon(Icons.copy, size: 18),
-                label: const Text('Salin'),
+                label: Text(context.tr.copy),
                 onPressed: () async {
                   await session.copy();
                   session.controller.clearSelection();
                 },
               ),
               IconButton(
-                tooltip: 'Batal pilih',
+                tooltip: context.tr.clearSelection,
                 icon: const Icon(Icons.close),
                 onPressed: session.controller.clearSelection,
               ),
@@ -775,6 +770,7 @@ class _StatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tr = context.tr;
     final c = theme.colorScheme;
     final ssh = session is SshSession ? session as SshSession : null;
     final failed = session.status == SessionStatus.failed;
@@ -788,10 +784,10 @@ class _StatusCard extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                HostAvatar(session.label, size: 56),
+                HostAvatar(session.label(tr), size: 56),
                 const SizedBox(height: 16),
                 Text(
-                  session.label,
+                  session.label(tr),
                   style: theme.textTheme.titleLarge,
                   textAlign: TextAlign.center,
                 ),
@@ -805,9 +801,9 @@ class _StatusCard extends StatelessWidget {
                 if (!failed) ...[
                   const SizedBox(width: 200, child: LinearProgressIndicator()),
                   const SizedBox(height: 16),
-                  const Text('Menghubungkan...'),
+                  Text(tr.connectingWait),
                   const SizedBox(height: 16),
-                  TextButton(onPressed: onClose, child: const Text('Batal')),
+                  TextButton(onPressed: onClose, child: Text(tr.cancel)),
                 ] else ...[
                   Container(
                     padding: const EdgeInsets.all(16),
@@ -822,19 +818,19 @@ class _StatusCard extends StatelessWidget {
                         Icon(Icons.error_outline, color: c.onErrorContainer),
                         Expanded(
                           child: SelectableText(
-                            session.message,
+                            session.message?.call(tr) ?? '',
                             style: TextStyle(color: c.onErrorContainer),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  if (session.detail.isNotEmpty)
+                  if (session.detail case final detail?)
                     ExpansionTile(
-                      title: const Text('Detail teknis'),
+                      title: Text(tr.technicalDetails),
                       shape: const Border(),
                       childrenPadding: const EdgeInsets.only(bottom: 12),
-                      children: [SelectableText(session.detail)],
+                      children: [SelectableText(detail(tr))],
                     ),
                   const SizedBox(height: 16),
                   Wrap(
@@ -844,18 +840,15 @@ class _StatusCard extends StatelessWidget {
                     children: [
                       FilledButton.icon(
                         icon: const Icon(Icons.refresh),
-                        label: const Text('Coba lagi'),
+                        label: Text(tr.tryAgain),
                         onPressed: session.reconnect,
                       ),
                       if (ssh != null)
                         OutlinedButton(
                           onPressed: onEdit,
-                          child: Text(ssh.saved ? 'Ubah host' : 'Atur host'),
+                          child: Text(ssh.saved ? tr.editHost : tr.setUpHost),
                         ),
-                      TextButton(
-                        onPressed: onClose,
-                        child: const Text('Tutup'),
-                      ),
+                      TextButton(onPressed: onClose, child: Text(tr.close)),
                     ],
                   ),
                 ],
@@ -882,11 +875,11 @@ class _EndedBar extends StatelessWidget {
         spacing: 8,
         children: [
           const Icon(Icons.link_off, size: 20),
-          Expanded(child: Text(session.message)),
-          TextButton(onPressed: onClose, child: const Text('Tutup')),
+          Expanded(child: Text(session.message?.call(context.tr) ?? '')),
+          TextButton(onPressed: onClose, child: Text(context.tr.close)),
           FilledButton(
             onPressed: session.reconnect,
-            child: Text(session.restartText),
+            child: Text(session.restartText(context.tr)),
           ),
         ],
       ),

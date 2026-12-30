@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_pty2/flutter_pty2.dart';
 
+import 'strings.dart';
 import 'terminal_page.dart';
 
 typedef Shell = ({String path, List<String> arguments});
@@ -29,21 +30,21 @@ class LocalSession extends Session {
   String get id => 'lokal';
 
   @override
-  String get label => 'Terminal lokal';
+  String label(Strings tr) => tr.localTerminal;
 
   @override
   String get subtitle => shell.path;
 
   @override
-  String get statusText => switch (status) {
-    SessionStatus.connecting => 'Dibuka',
-    SessionStatus.connected => 'Berjalan',
-    SessionStatus.ended => 'Selesai',
-    SessionStatus.failed => 'Gagal',
+  String statusText(Strings tr) => switch (status) {
+    SessionStatus.connecting => tr.opening,
+    SessionStatus.connected => tr.running,
+    SessionStatus.ended => tr.ended,
+    SessionStatus.failed => tr.failed,
   };
 
   @override
-  String get restartText => 'Buka lagi';
+  String restartText(Strings tr) => tr.openAgain;
 
   @override
   void reconnect() {
@@ -79,8 +80,8 @@ class LocalSession extends Session {
       final why = e is PtyException ? e.nativeError?.message : null;
       setStatus(
         SessionStatus.failed,
-        'Shell ${shell.path} tidak bisa dijalankan.',
-        why ?? '$e',
+        (tr) => tr.shellFailed(shell.path),
+        (_) => why ?? '$e',
       );
       return;
     }
@@ -122,9 +123,9 @@ class LocalSession extends Session {
     release();
     // Shell yang langsung gagal dibiarkan terbuka supaya pesannya terbaca.
     if (failed && running.elapsed < const Duration(seconds: 2)) {
-      setStatus(SessionStatus.ended, 'Shell langsung berhenti.');
+      setStatus(SessionStatus.ended, (tr) => tr.shellStopped);
     } else {
-      setStatus(SessionStatus.ended, 'Terminal selesai.');
+      setStatus(SessionStatus.ended, (tr) => tr.terminalEnded);
       onExit(this);
     }
   }

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import 'github.dart';
+import 'strings.dart';
 import 'vault.dart';
 
 enum SyncStatus { off, syncing, done, offline, loginRequired, failed }
@@ -27,7 +28,7 @@ class SyncService extends ChangeNotifier {
   final Duration delay;
 
   SyncStatus status = SyncStatus.off;
-  String? error;
+  Message? error;
   DateTime? lastSync;
 
   late final Timer _periodic;
@@ -76,12 +77,12 @@ class SyncService extends ChangeNotifier {
       } on TimeoutException {
         _set(SyncStatus.offline);
       } catch (e) {
-        _set(SyncStatus.failed, '$e');
+        _set(SyncStatus.failed, (tr) => explain(e, tr));
       }
     } while (_again && !_stopped);
   }
 
-  void _set(SyncStatus s, [String? message]) {
+  void _set(SyncStatus s, [Message? message]) {
     status = s;
     error = message;
     if (!_stopped) notifyListeners();
@@ -113,10 +114,7 @@ class SyncService extends ChangeNotifier {
       if (remote != null) {
         final opened = await vault.openRemote(remote.text);
         if (opened == null) {
-          throw const GitHubException(
-            'Brankas di GitHub memakai kunci lain. Putuskan lalu sambungkan '
-            'ulang untuk menggabungkannya.',
-          );
+          throw GitHubException((tr) => tr.otherVaultKey);
         }
         _merging = true;
         final bool behind;
@@ -131,7 +129,7 @@ class SyncService extends ChangeNotifier {
         return await github.write(config, await vault.export(), remote?.sha);
       } on RemoteChanged {
         // Perangkat lain lebih dulu mengunggah: baca dan gabungkan lagi.
-        if (attempt == 4) rethrow;
+        if (attempt == 4) throw GitHubException((tr) => tr.githubBusy);
         await Future<void>.delayed(Duration(milliseconds: 400 * attempt));
       }
     }
