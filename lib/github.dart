@@ -3,8 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 
 /// Identitas GitHub App. Keduanya bukan rahasia dan boleh ada di kode.
-const githubClientId = String.fromEnvironment('GITHUB_CLIENT_ID');
-const githubAppSlug = String.fromEnvironment('GITHUB_APP_SLUG');
+const githubClientId = String.fromEnvironment(
+  'GITHUB_CLIENT_ID',
+  defaultValue: 'Iv23liIrZEh6J8XJDxVE',
+);
+const githubAppSlug = String.fromEnvironment(
+  'GITHUB_APP_SLUG',
+  defaultValue: 'sambung-terminal',
+);
 
 const vaultRepo = 'sambung-vault';
 const _vaultPath = 'vault.json';
