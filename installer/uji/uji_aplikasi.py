@@ -1,6 +1,7 @@
 """Menguji Sambung yang sudah terpasang lewat keyboard, seperti pengguna.
 
-Membuka aplikasi, menjalankan perintah di terminal lokal, membuat brankas, menyambung ke server SSH kecil di
+Membuka aplikasi, menjalankan perintah di terminal lokal, membuat brankas,
+menyambung ke server SSH kecil di
 127.0.0.1, lalu mengirim satu perintah. Selesai dengan kode 0 bila kedua
 perintah benar-benar berjalan. Hanya untuk mesin uji yang belum punya brankas.
 
@@ -12,6 +13,7 @@ Butuh `pip install asyncssh pyautogui pillow`.
 import asyncio
 import base64
 import io
+import os
 import pathlib
 import subprocess
 import sys
@@ -29,6 +31,7 @@ shots = pathlib.Path(sys.argv[1])
 shots.mkdir(parents=True, exist_ok=True)
 pyautogui.FAILSAFE = False
 received = []
+accepted = threading.Event()
 ready = threading.Event()
 
 
@@ -38,7 +41,10 @@ class Server(asyncssh.SSHServer):
 
     def validate_password(self, username, password):
         ok = (username, password) == (USER, PASSWORD)
-        print("login:", username, "diterima" if ok else "ditolak", flush=True)
+        # Password uji ini bukan rahasia. Bila salah, tampilkan yang sampai.
+        print("login:", username, "diterima" if ok else f"ditolak {password!r}", flush=True)
+        if ok:
+            accepted.set()
         return ok
 
 
@@ -102,6 +108,14 @@ def shot(name):
     print("gambar:", name, base64.b64encode(small.getvalue()).decode(), flush=True)
 
 
+# Mesin uji Mac Intel di GitHub jauh lebih lambat dari komputer biasa.
+SLOW = float(os.environ.get("UJI_LAMBAT", "1"))
+
+
+def pause(seconds):
+    time.sleep(seconds * SLOW)
+
+
 def mac_key(code, shift=False, command=False):
     """Menekan satu tombol di Mac.
 
@@ -129,7 +143,7 @@ def write(text):
             mac_key(code, shift=pyautogui.isShiftCharacter(char))
     else:
         pyautogui.write(text, interval=0.06)
-    time.sleep(1)
+    pause(1)
 
 
 def press(*keys, wait=1):
@@ -139,7 +153,7 @@ def press(*keys, wait=1):
         else:
             pyautogui.press(key)
         time.sleep(0.4)
-    time.sleep(wait)
+    pause(wait)
 
 
 def open_hosts():
@@ -163,7 +177,7 @@ threading.Thread(target=lambda: asyncio.run(serve()), daemon=True).start()
 if not ready.wait(15):
     sys.exit("Server uji tidak bisa dijalankan.")
 subprocess.Popen(sys.argv[2:])
-time.sleep(8)
+pause(8)
 shot("1-terbuka")
 # Hasil perintah ditulis ke file, jadi terbukti dijalankan shell sungguhan.
 proof = shots.resolve() / "lokal.txt"
@@ -173,7 +187,7 @@ shot("2-terminal-lokal")
 local = proof.exists() and b"lokal" in proof.read_bytes().replace(b"\0", b"")
 print("terminal lokal:", "jalan" if local else "GAGAL", flush=True)
 open_hosts()
-time.sleep(2)
+pause(2)
 shot("3-brankas")
 write(MASTER)
 # Tab pertama jatuh di tombol tampilkan password.
@@ -193,9 +207,13 @@ press("enter", wait=4)
 shot("7-identitas-server")
 # Lewati Batal, lalu pilih Percaya.
 press("tab", "tab", "enter", wait=3)
-write(PASSWORD)
-shot("8-password")
-press("enter", wait=4)
+for attempt in range(3):
+    # Seperti pengguna, ulangi bila password ditolak.
+    write(PASSWORD)
+    shot(f"8-password-{attempt + 1}")
+    press("enter", wait=4)
+    if accepted.is_set():
+        break
 write(COMMAND)
 press("enter", wait=2)
 shot("9-terminal-ssh")
