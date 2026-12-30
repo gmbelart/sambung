@@ -28,6 +28,7 @@ for lib in "$app"/lib/*.so; do
 done
 strip --strip-unneeded "$app/sambung"
 ln -s ../lib/sambung/sambung "$root/usr/bin/sambung"
+install -Dm644 LICENSE "$root/usr/share/doc/sambung/copyright"
 install -Dm644 "installer/linux/$id.desktop" "$root/usr/share/applications/$id.desktop"
 install -Dm644 assets/ikon/sambung.svg "$root/usr/share/icons/hicolor/scalable/apps/$id.svg"
 install -Dm644 assets/ikon/sambung.png "$root/usr/share/icons/hicolor/512x512/apps/$id.png"

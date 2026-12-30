@@ -96,41 +96,59 @@ def shot(name):
     print("gambar:", name, base64.b64encode(small.getvalue()).decode(), flush=True)
 
 
+def mac_key(code, shift=False, command=False):
+    """Menekan satu tombol di Mac.
+
+    Kiriman pyautogui tidak menyertakan tombol pengubah, sehingga Shift
+    terlewat dan Cmd tertinggal. Angka kecil di sini menandai tombol kiri.
+    """
+    import Quartz
+
+    flags = 0
+    if shift:
+        flags |= Quartz.kCGEventFlagMaskShift | 0x2
+    if command:
+        flags |= Quartz.kCGEventFlagMaskCommand | 0x8
+    for down in (True, False):
+        event = Quartz.CGEventCreateKeyboardEvent(None, code, down)
+        Quartz.CGEventSetFlags(event, flags)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
+        time.sleep(0.04)
+
+
 def write(text):
-    pyautogui.write(text, interval=0.06)
+    if sys.platform == "darwin":
+        for char in text:
+            code = pyautogui.platformModule.keyboardMapping[char.lower()]
+            mac_key(code, shift=pyautogui.isShiftCharacter(char))
+    else:
+        pyautogui.write(text, interval=0.06)
     time.sleep(1)
 
 
 def press(*keys, wait=1):
     for key in keys:
-        pyautogui.press(key)
+        if sys.platform == "darwin":
+            mac_key(pyautogui.platformModule.keyboardMapping[key])
+        else:
+            pyautogui.press(key)
         time.sleep(0.4)
     time.sleep(wait)
 
 
 def open_hosts():
-    """Menekan Ctrl+Shift+H, atau Cmd+Shift+H di Mac.
-
-    Kiriman pyautogui tidak lengkap untuk kombinasi tombol: tanpa kode pindai
-    di Windows, dan tanpa tanda tombol pengubah di Mac.
-    """
+    """Menekan Ctrl+Shift+H, atau Cmd+Shift+H di Mac."""
     if sys.platform == "win32":
         import ctypes
 
+        # pyautogui tidak mengirim kode pindai, padahal Flutter memakainya.
         user32 = ctypes.windll.user32
         keys = [0x11, 0x10, ord("H")]
         for key, up in [(k, 0) for k in keys] + [(k, 2) for k in reversed(keys)]:
             user32.keybd_event(key, user32.MapVirtualKeyW(key, 0), up, 0)
             time.sleep(0.1)
     elif sys.platform == "darwin":
-        import Quartz
-
-        flags = Quartz.kCGEventFlagMaskCommand | Quartz.kCGEventFlagMaskShift
-        for down in (True, False):
-            event = Quartz.CGEventCreateKeyboardEvent(None, 4, down)
-            Quartz.CGEventSetFlags(event, flags)
-            Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
-            time.sleep(0.1)
+        mac_key(4, shift=True, command=True)
     else:
         pyautogui.hotkey("ctrl", "shift", "h")
 

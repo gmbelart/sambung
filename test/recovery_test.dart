@@ -38,7 +38,14 @@ void main() {
     prefs = Prefs(File('${dir.path}/tampilan.json'));
     opened = null;
   });
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() {
+    try {
+      dir.deleteSync(recursive: true);
+    } on FileSystemException {
+      // Windows menolak bila berkasnya belum sempat ditutup.
+      if (!Platform.isWindows) rethrow;
+    }
+  });
 
   Future<void> show(WidgetTester t, Widget home) =>
       t.pumpWidget(MaterialApp(theme: appTheme(Brightness.dark), home: home));
