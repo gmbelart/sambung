@@ -1,0 +1,85 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import 'theme.dart';
+
+/// Pengaturan tampilan perangkat ini. Tidak terenkripsi, jadi hanya boleh
+/// berisi hal yang bukan rahasia. Host dicatat lewat id acaknya saja.
+class Prefs extends ChangeNotifier {
+  Prefs(this.file) {
+    try {
+      final j = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+      _themeMode = ThemeMode.values.asNameMap()[j['themeMode']] ?? _themeMode;
+      _fontSize = ((j['fontSize'] as num?)?.toDouble() ?? _fontSize).clamp(
+        minFont,
+        maxFont,
+      );
+      if (terminalThemes.containsKey(j['terminalTheme'])) {
+        _terminalTheme = j['terminalTheme'] as String;
+      }
+      _pinned.addAll((j['pinned'] as List? ?? []).cast<String>());
+      _recent.addAll((j['recent'] as List? ?? []).cast<String>());
+    } catch (_) {
+      // Belum ada atau rusak: pakai bawaan.
+    }
+  }
+
+  static const minFont = 8.0, maxFont = 28.0, defaultFont = 14.0;
+
+  final File file;
+  ThemeMode _themeMode = ThemeMode.system;
+  double _fontSize = defaultFont;
+  String _terminalTheme = terminalThemes.keys.first;
+  final _pinned = <String>{};
+  final _recent = <String>[];
+  Future<void> _pending = Future.value();
+
+  ThemeMode get themeMode => _themeMode;
+  double get fontSize => _fontSize;
+  String get terminalTheme => _terminalTheme;
+  bool isPinned(String id) => _pinned.contains(id);
+
+  /// Id host yang terakhir dibuka, terbaru lebih dulu.
+  List<String> get recent => List.unmodifiable(_recent);
+
+  set themeMode(ThemeMode v) => _change(() => _themeMode = v);
+  set terminalTheme(String v) => _change(() => _terminalTheme = v);
+  set fontSize(double v) {
+    final next = v.clamp(minFont, maxFont).toDouble();
+    if (next != _fontSize) _change(() => _fontSize = next);
+  }
+
+  /// Selesai setelah perubahan terakhir tertulis.
+  Future<void> get saved => _pending;
+
+  void togglePin(String id) =>
+      _change(() => _pinned.remove(id) || _pinned.add(id));
+
+  void opened(String id) => _change(() {
+    _recent
+      ..remove(id)
+      ..insert(0, id);
+    if (_recent.length > 8) _recent.removeLast();
+  });
+
+  void _change(void Function() action) {
+    action();
+    notifyListeners();
+    final text = jsonEncode({
+      'themeMode': _themeMode.name,
+      'fontSize': _fontSize,
+      'terminalTheme': _terminalTheme,
+      'pinned': _pinned.toList(),
+      'recent': _recent,
+    });
+    // Gagal menyimpan pengaturan tampilan tidak perlu mengganggu pemakaian.
+    _pending = _pending
+        .then((_) async {
+          await file.parent.create(recursive: true);
+          await file.writeAsString(text);
+        })
+        .catchError((_) {});
+  }
+}

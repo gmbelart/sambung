@@ -1,0 +1,212 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:xterm/xterm.dart';
+
+import 'terminal_page.dart';
+
+/// Tombol yang tidak ada di keyboard HP, tepat di atas keyboard.
+class KeyBar extends StatelessWidget {
+  const KeyBar(this.session, {super.key, required this.keyboardOpen});
+
+  final Session session;
+  final bool keyboardOpen;
+
+  void _toggleKeyboard() =>
+      keyboardOpen ? session.input.hide() : session.input.show();
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: session,
+    builder: (context, _) {
+      final s = session;
+      if (s.status != SessionStatus.connected) return const SizedBox.shrink();
+      _Key key(String label, TerminalKey k, {IconData? icon, String? name}) =>
+          _Key(
+            label: label,
+            name: name ?? label,
+            icon: icon,
+            repeat: icon != null,
+            onTap: () => s.press(k),
+          );
+      _Key text(String t) => _Key(label: t, name: t, onTap: () => s.type(t));
+      return Material(
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        child: SizedBox(
+          height: 52,
+          child: Row(
+            children: [
+              Expanded(
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  children: [
+                    key('Esc', TerminalKey.escape),
+                    key('Tab', TerminalKey.tab),
+                    _Key(
+                      label: 'Ctrl',
+                      name: 'Ctrl',
+                      sticky: s.ctrl,
+                      onTap: s.toggleCtrl,
+                      onLongPress: () => s.toggleCtrl(lock: true),
+                    ),
+                    _Key(
+                      label: '^C',
+                      name: 'Hentikan perintah, Ctrl C',
+                      onTap: () => s.type('\x03'),
+                    ),
+                    key(
+                      '',
+                      TerminalKey.arrowUp,
+                      icon: Icons.keyboard_arrow_up,
+                      name: 'Panah atas',
+                    ),
+                    key(
+                      '',
+                      TerminalKey.arrowDown,
+                      icon: Icons.keyboard_arrow_down,
+                      name: 'Panah bawah',
+                    ),
+                    key(
+                      '',
+                      TerminalKey.arrowLeft,
+                      icon: Icons.keyboard_arrow_left,
+                      name: 'Panah kiri',
+                    ),
+                    key(
+                      '',
+                      TerminalKey.arrowRight,
+                      icon: Icons.keyboard_arrow_right,
+                      name: 'Panah kanan',
+                    ),
+                    for (final t in ['/', '-', '|', '~', '_', r'$', '&'])
+                      text(t),
+                    _Key(
+                      label: 'Alt',
+                      name: 'Alt',
+                      sticky: s.alt,
+                      onTap: s.toggleAlt,
+                      onLongPress: () => s.toggleAlt(lock: true),
+                    ),
+                    key('Home', TerminalKey.home),
+                    key('End', TerminalKey.end),
+                    key('PgUp', TerminalKey.pageUp),
+                    key('PgDn', TerminalKey.pageDown),
+                  ],
+                ),
+              ),
+              const VerticalDivider(width: 1),
+              _Key(
+                label: '',
+                name: 'Tempel',
+                icon: Icons.paste,
+                onTap: s.paste,
+              ),
+              _Key(
+                label: '',
+                name: keyboardOpen ? 'Tutup keyboard' : 'Buka keyboard',
+                icon: keyboardOpen
+                    ? Icons.keyboard_hide_outlined
+                    : Icons.keyboard_outlined,
+                onTap: _toggleKeyboard,
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _Key extends StatefulWidget {
+  const _Key({
+    required this.label,
+    required this.name,
+    required this.onTap,
+    this.icon,
+    this.onLongPress,
+    this.sticky = Sticky.off,
+    this.repeat = false,
+  });
+
+  final String label, name;
+  final IconData? icon;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final Sticky sticky;
+
+  /// Tahan untuk mengulang, dipakai tombol panah.
+  final bool repeat;
+
+  @override
+  State<_Key> createState() => _KeyState();
+}
+
+class _KeyState extends State<_Key> {
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _stop() => _timer?.cancel();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final on = widget.sticky != Sticky.off;
+    final locked = widget.sticky == Sticky.locked;
+    final color = on ? c.onPrimary : c.onSurface;
+    return Semantics(
+      button: true,
+      selected: on,
+      label: locked ? '${widget.name}, terkunci' : widget.name,
+      excludeSemantics: true,
+      onTap: widget.onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+        child: Material(
+          color: on ? c.primary : c.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(8),
+          child: GestureDetector(
+            onLongPressStart: widget.repeat
+                ? (_) => _timer = Timer.periodic(
+                    const Duration(milliseconds: 60),
+                    (_) => widget.onTap(),
+                  )
+                : null,
+            onLongPressEnd: widget.repeat ? (_) => _stop() : null,
+            onLongPressCancel: widget.repeat ? _stop : null,
+            child: InkWell(
+              // Fokus harus tetap di terminal supaya keyboard tidak tertutup.
+              canRequestFocus: false,
+              borderRadius: BorderRadius.circular(8),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                widget.onTap();
+              },
+              onLongPress: widget.onLongPress,
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 44),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                alignment: Alignment.center,
+                child: widget.icon != null
+                    ? Icon(widget.icon, size: 22, color: color)
+                    : Text(
+                        locked ? '${widget.label} ●' : widget.label,
+                        style: TextStyle(
+                          color: color,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -21,6 +21,7 @@ class Host {
     this.privateKey = '',
     this.passphrase = '',
     this.fingerprint = '',
+    this.group = '',
     DateTime? updatedAt,
     this.deleted = false,
   }) : updatedAt = updatedAt ?? DateTime.now().toUtc();
@@ -28,6 +29,9 @@ class Host {
   final String id, label, address, username;
   final int port;
   final String password, privateKey, passphrase;
+
+  /// Nama grup untuk merapikan daftar, kosong bila tanpa grup.
+  final String group;
 
   /// Sidik jari host key yang sudah dipercaya, kosong bila belum pernah.
   String fingerprint;
@@ -44,6 +48,7 @@ class Host {
     'privateKey': privateKey,
     'passphrase': passphrase,
     'fingerprint': fingerprint,
+    'group': group,
     'updatedAt': updatedAt.toIso8601String(),
     'deleted': deleted,
   };
@@ -58,6 +63,8 @@ class Host {
     privateKey: j['privateKey'],
     passphrase: j['passphrase'],
     fingerprint: j['fingerprint'],
+    // Brankas lama belum punya grup.
+    group: j['group'] ?? '',
     updatedAt: DateTime.parse(j['updatedAt']),
     deleted: j['deleted'],
   );

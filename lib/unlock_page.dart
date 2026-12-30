@@ -30,7 +30,7 @@ class _UnlockPageState extends State<UnlockPage> {
   final _password = TextEditingController();
   final _repeat = TextEditingController();
   late final bool _isNew = !widget.file.existsSync();
-  bool _busy = false;
+  bool _busy = false, _show = false;
   String? _error;
   SyncConfig? _sync;
 
@@ -90,9 +90,26 @@ class _UnlockPageState extends State<UnlockPage> {
       TextField(
         controller: c,
         autofocus: first,
-        obscureText: true,
-        decoration: InputDecoration(labelText: label),
-        onSubmitted: (_) => _submit(),
+        obscureText: !_show,
+        textInputAction: first && _isNew
+            ? TextInputAction.next
+            : TextInputAction.done,
+        decoration: InputDecoration(
+          labelText: label,
+          helperText: first && _isNew ? 'Minimal 10 karakter' : null,
+          suffixIcon: first
+              ? IconButton(
+                  tooltip: _show ? 'Sembunyikan' : 'Tampilkan',
+                  icon: Icon(
+                    _show
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
+                  onPressed: () => setState(() => _show = !_show),
+                )
+              : null,
+        ),
+        onSubmitted: first && _isNew ? null : (_) => _submit(),
       );
 
   @override
@@ -107,10 +124,25 @@ class _UnlockPageState extends State<UnlockPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 16,
               children: [
+                Center(
+                  child: Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primary,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Icon(
+                      Icons.terminal,
+                      size: 34,
+                      color: Theme.of(context).colorScheme.onPrimary,
+                    ),
+                  ),
+                ),
                 Text(
-                  'Sambung',
+                  _isNew ? 'Selamat datang di Sambung' : 'Buka Sambung',
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineMedium,
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 if (_sync != null)
                   const Text(
@@ -119,8 +151,9 @@ class _UnlockPageState extends State<UnlockPage> {
                   ),
                 if (_isNew)
                   const Text(
-                    'Buat master password. Password ini tidak bisa dipulihkan '
-                    'bila lupa.',
+                    'Buat satu master password untuk mengamankan semua host dan '
+                    'key. Simpan baik-baik, karena tidak bisa dipulihkan bila '
+                    'lupa.',
                     textAlign: TextAlign.center,
                   ),
                 _field(_password, 'Master password', first: true),

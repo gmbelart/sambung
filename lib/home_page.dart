@@ -1,15 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'host_dialog.dart';
+import 'hosts_page.dart';
+import 'key_bar.dart';
+import 'palette.dart';
+import 'prefs.dart';
+import 'settings_dialog.dart';
 import 'sync.dart';
 import 'sync_dialog.dart';
+import 'target.dart';
 import 'terminal_page.dart';
+import 'theme.dart';
 import 'vault.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.sync, required this.onLock});
+  const HomePage({
+    super.key,
+    required this.sync,
+    required this.prefs,
+    required this.onLock,
+  });
 
   final SyncService sync;
+  final Prefs prefs;
   final VoidCallback onLock;
 
   @override
@@ -18,222 +32,878 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final _sessions = <Session>[];
-  int _active = 0;
+  final _search = FocusNode();
+  final _stackKey = GlobalKey();
+
+  /// Sesi host belum tersimpan yang tawaran simpannya sudah ditutup.
+  final _dismissed = <Session>{};
+
+  /// Sesi yang tampil, null untuk daftar host.
+  Session? _active;
+
   Vault get _vault => widget.sync.vault;
+  Prefs get _prefs => widget.prefs;
+
+  List<String> get _groups => {
+    for (final h in _vault.hosts)
+      if (h.group.isNotEmpty) h.group,
+  }.toList()..sort();
 
   @override
   void dispose() {
     for (final s in _sessions) {
       s.close();
     }
+    _search.dispose();
     super.dispose();
   }
 
-  Future<bool> _ask(String title, String body, String yes) async =>
+  // Dialog
+
+  Future<bool> _ask(
+    String title,
+    String body,
+    String yes, {
+    bool danger = false,
+  }) async =>
       mounted &&
       await showDialog<bool>(
             context: context,
-            builder: (context) => AlertDialog(
-              title: Text(title),
-              content: SelectableText(body),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Batal'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: Text(yes),
-                ),
-              ],
-            ),
+            builder: (context) {
+              final c = Theme.of(context).colorScheme;
+              return AlertDialog(
+                icon: danger
+                    ? Icon(Icons.warning_amber_rounded, color: c.error)
+                    : null,
+                title: Text(title),
+                content: SelectableText(body),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Batal'),
+                  ),
+                  FilledButton(
+                    style: danger
+                        ? FilledButton.styleFrom(
+                            backgroundColor: c.error,
+                            foregroundColor: c.onError,
+                          )
+                        : null,
+                    onPressed: () => Navigator.pop(context, true),
+                    child: Text(yes),
+                  ),
+                ],
+              );
+            },
           ) ==
           true;
 
-  void _connect(Host host) {
-    setState(() {
-      _sessions.add(
-        Session(
-          host,
-          _vault,
-          (host, type, fingerprint) => _ask(
-            'Percaya server ini?',
-            'Pertama kali terhubung ke ${host.address}.\n\n$type\n$fingerprint\n\n'
-                'Cocokkan dengan sidik jari di server bila bisa.',
-            'Percaya',
-          ),
-        ),
+  Future<bool> _confirmHostKey(Host host, String type, String fingerprint) =>
+      _ask(
+        'Percaya server ini?',
+        'Pertama kali terhubung ke ${host.address}.\n\n$type\n$fingerprint\n\n'
+            'Cocokkan dengan sidik jari di server bila bisa.',
+        'Percaya',
       );
-      _active = _sessions.length - 1;
+
+  Future<String?> _askSecret(Host host, String prompt, {bool echo = false}) =>
+      mounted
+      ? showDialog<String>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => _SecretDialog(host, prompt, echo: echo),
+        )
+      : Future.value();
+
+  // Sesi
+
+  void _select(Session? s) {
+    setState(() => _active = s);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _active != s) return;
+      if (s != null) {
+        s.focus.requestFocus();
+      } else if (isTouch) {
+        FocusManager.instance.primaryFocus?.unfocus();
+      } else {
+        _search.requestFocus();
+      }
     });
   }
 
-  void _close(int i) {
-    setState(() {
-      _sessions.removeAt(i).close();
-      if (_active > i || _active >= _sessions.length) _active--;
-      if (_active < 0) _active = 0;
-    });
+  void _connect(Host host) {
+    final s = Session(host, _vault, _confirmHostKey, _askSecret);
+    _sessions.add(s);
+    if (s.saved) _prefs.opened(host.id);
+    _select(s);
   }
 
-  Future<void> _edit([Host? host]) async {
-    final result = await showDialog<Host>(
-      context: context,
-      builder: (_) => HostDialog(host: host),
+  void _quickConnect(Target t) {
+    final known = _vault.hosts.where(
+      (h) =>
+          h.address == t.address &&
+          h.username == t.username &&
+          h.port == t.port,
     );
-    if (result == null) return;
-    await _persist(() => _vault.put(result));
+    _connect(
+      known.firstOrNull ??
+          Host(
+            id: randomId(),
+            label: t.address,
+            address: t.address,
+            username: t.username,
+            port: t.port,
+          ),
+    );
   }
 
-  Future<void> _delete(Host host) async {
-    if (await _ask('Hapus host?', host.label, 'Hapus')) {
-      await _persist(() => _vault.remove(host.id));
+  void _close(Session s) {
+    final i = _sessions.indexOf(s);
+    if (i < 0) return;
+    _sessions.removeAt(i);
+    _dismissed.remove(s);
+    s.close();
+    if (_active == s) {
+      _select(
+        _sessions.isEmpty ? null : _sessions[i.clamp(0, _sessions.length - 1)],
+      );
+    } else {
+      setState(() {});
     }
   }
 
-  Future<void> _persist(Future<void> Function() action) async {
+  void _step(int by) {
+    if (_sessions.isEmpty) return;
+    final all = [null, ..._sessions];
+    _select(all[(all.indexOf(_active) + by) % all.length]);
+  }
+
+  /// Nomor urut bila satu host dibuka beberapa kali.
+  String _title(Session s) {
+    final same = _sessions.where((o) => o.host.id == s.host.id).toList();
+    return same.length < 2
+        ? s.host.label
+        : '${s.host.label} (${same.indexOf(s) + 1})';
+  }
+
+  Future<void> _lock() async {
+    final open = _sessions
+        .where((s) => s.status == SessionStatus.connected)
+        .length;
+    if (open == 0 ||
+        await _ask(
+          'Kunci dan putuskan?',
+          '$open sesi yang masih tersambung akan diputus.',
+          'Kunci',
+          danger: true,
+        )) {
+      widget.onLock();
+    }
+  }
+
+  // Host
+
+  Future<void> _edit({Host? host, bool isNew = false, Session? from}) async {
+    final result = await HostDialog.show(
+      context,
+      host: host,
+      isNew: isNew,
+      groups: _groups,
+    );
+    if (result == null || !mounted) return;
+    if (!await _persist(() => _vault.put(result.host)) || !mounted) return;
+    if (from != null && _sessions.contains(from)) {
+      setState(() => from.host = result.host);
+      // Tersimpan dari tab yang sudah tersambung: tidak perlu tab baru.
+      if (result.connect) from.reconnect();
+      _select(from);
+    } else if (result.connect) {
+      _connect(result.host);
+    }
+  }
+
+  void _editSession(Session s) {
+    final h = _vault.hosts.where((h) => h.id == s.host.id).firstOrNull;
+    if (h != null) {
+      _edit(host: h, from: s);
+      return;
+    }
+    // Password yang tadi diketik ikut diisikan, pengguna yang memutuskan.
+    _edit(
+      host: Host(
+        id: s.host.id,
+        label: s.host.label,
+        address: s.host.address,
+        username: s.host.username,
+        port: s.host.port,
+        password: s.typedPassword,
+        fingerprint: s.host.fingerprint,
+      ),
+      isNew: true,
+      from: s,
+    );
+  }
+
+  Future<void> _onAction(Host h, HostAction action) async {
+    switch (action) {
+      case HostAction.connect:
+        _connect(h);
+      case HostAction.pin:
+        _prefs.togglePin(h.id);
+      case HostAction.edit:
+        await _edit(host: h);
+      case HostAction.duplicate:
+        await _edit(
+          host: Host(
+            id: randomId(),
+            label: '${h.label} (salinan)',
+            address: h.address,
+            username: h.username,
+            port: h.port,
+            password: h.password,
+            privateKey: h.privateKey,
+            passphrase: h.passphrase,
+            fingerprint: h.fingerprint,
+            group: h.group,
+          ),
+          isNew: true,
+        );
+      case HostAction.delete:
+        if (await _ask(
+          'Hapus ${h.label}?',
+          '${h.username}@${h.address} dan password atau key-nya akan dihapus '
+              'dari brankas.',
+          'Hapus',
+          danger: true,
+        )) {
+          await _persist(() => _vault.remove(h.id));
+        }
+    }
+  }
+
+  Future<bool> _persist(Future<void> Function() action) async {
     try {
       await action();
+      return true;
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('Gagal menyimpan: $e')));
       }
+      return false;
     }
   }
 
-  Widget _hostList({VoidCallback? afterSelect}) => ListenableBuilder(
-    listenable: _vault,
-    builder: (_, _) => _hostListBody(afterSelect),
+  // Perintah dan pintasan
+
+  void _settings() => showDialog<void>(
+    context: context,
+    builder: (_) => SettingsDialog(_prefs),
   );
 
-  Widget _hostListBody(VoidCallback? afterSelect) {
-    final hosts = _vault.hosts;
-    return Column(
-      children: [
-        ListTile(
-          title: const Text('Host'),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.sync.github.configured) SyncButton(widget.sync),
-              IconButton(
-                tooltip: 'Tambah host',
-                icon: const Icon(Icons.add),
-                onPressed: _edit,
+  Future<void> _palette() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => CommandPalette(
+        typed: (text) {
+          final t = Target.parse(text);
+          return t == null
+              ? null
+              : Command(
+                  'Sambungkan ke ${t.address}',
+                  Icons.bolt,
+                  () => _quickConnect(t),
+                  subtitle: '${t.username}, port ${t.port}',
+                );
+        },
+        commands: [
+          for (final s in _sessions)
+            if (s != _active)
+              Command(
+                _title(s),
+                Icons.terminal,
+                () => _select(s),
+                subtitle: 'Sesi terbuka',
               ),
-              IconButton(
-                tooltip: 'Kunci brankas (memutus semua sesi)',
-                icon: const Icon(Icons.lock_outline),
-                onPressed: widget.onLock,
-              ),
-            ],
-          ),
-        ),
-        const Divider(height: 1),
-        Expanded(
-          child: hosts.isEmpty
-              ? const Center(child: Text('Belum ada host'))
-              : ListView(
-                  children: [
-                    for (final h in hosts)
-                      ListTile(
-                        leading: const Icon(Icons.dns_outlined),
-                        title: Text(h.label, overflow: TextOverflow.ellipsis),
-                        subtitle: Text(
-                          '${h.username}@${h.address}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onTap: () {
-                          afterSelect?.call();
-                          _connect(h);
-                        },
-                        trailing: PopupMenuButton<void>(
-                          itemBuilder: (_) => [
-                            PopupMenuItem(
-                              onTap: () => _edit(h),
-                              child: const Text('Ubah host'),
-                            ),
-                            PopupMenuItem(
-                              onTap: () => _delete(h),
-                              child: const Text('Hapus'),
-                            ),
-                          ],
-                        ),
+          for (final h in _vault.hosts)
+            Command(
+              h.label,
+              Icons.dns_outlined,
+              () => _connect(h),
+              subtitle: '${h.username}@${h.address}',
+            ),
+          Command('Host baru', Icons.add, _edit),
+          Command('Daftar host', Icons.grid_view, () => _select(null)),
+          Command('Tampilan', Icons.tune, _settings),
+          Command('Kunci brankas', Icons.lock_outline, _lock),
+        ],
+      ),
+    );
+  }
+
+  KeyEventResult _onAppKey(KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final keys = HardwareKeyboard.instance;
+    final ctrl = keys.isControlPressed,
+        shift = keys.isShiftPressed,
+        alt = keys.isAltPressed;
+    final k = event.logicalKey;
+    VoidCallback? run;
+    if (ctrl && !alt) {
+      if (k == LogicalKeyboardKey.tab) run = () => _step(shift ? -1 : 1);
+      if (shift && k == LogicalKeyboardKey.keyK) run = _palette;
+      if (shift && k == LogicalKeyboardKey.keyT) run = () => _select(null);
+      if (shift && k == LogicalKeyboardKey.keyW) {
+        run = () {
+          if (_active != null) _close(_active!);
+        };
+      }
+      // Ctrl+K milik shell, jadi hanya dipakai di daftar host.
+      if (!shift && k == LogicalKeyboardKey.keyK && _active == null) {
+        run = _palette;
+      }
+      if (k == LogicalKeyboardKey.equal ||
+          k == LogicalKeyboardKey.add ||
+          k == LogicalKeyboardKey.numpadAdd) {
+        run = () => _prefs.fontSize += 1;
+      }
+      if (!shift &&
+          (k == LogicalKeyboardKey.minus ||
+              k == LogicalKeyboardKey.numpadSubtract)) {
+        run = () => _prefs.fontSize -= 1;
+      }
+      if (!shift && k == LogicalKeyboardKey.digit0) {
+        run = () => _prefs.fontSize = Prefs.defaultFont;
+      }
+    } else if (alt && !shift && !ctrl) {
+      final n = k.keyId - LogicalKeyboardKey.digit1.keyId;
+      if (n >= 0 && n < 9 && n < _sessions.length) {
+        run = () => _select(_sessions[n]);
+      }
+    }
+    if (run == null) return KeyEventResult.ignored;
+    run();
+    return KeyEventResult.handled;
+  }
+
+  // Tampilan
+
+  Future<void> _switcher() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (context, refresh) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .7,
+            ),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final s in _sessions)
+                  ListenableBuilder(
+                    listenable: s,
+                    builder: (context, _) => ListTile(
+                      selected: s == _active,
+                      leading: HostAvatar(s.host.label),
+                      title: Text(
+                        _title(s),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                  ],
-                ),
-        ),
-      ],
-    );
-  }
-
-  Widget _workspace() {
-    if (_sessions.isEmpty) {
-      return const Center(child: Text('Pilih host untuk terhubung'));
-    }
-    return Column(
-      children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final (i, s) in _sessions.indexed)
-                Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: InputChip(
-                    label: Text(s.host.label),
-                    selected: i == _active,
-                    showCheckmark: false,
-                    onPressed: () => setState(() => _active = i),
-                    onDeleted: () => _close(i),
+                      subtitle: Text(_statusText(s.status)),
+                      trailing: IconButton(
+                        tooltip: 'Tutup ${_title(s)}',
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _close(s);
+                          _sessions.isEmpty
+                              ? Navigator.pop(sheet)
+                              : refresh(() {});
+                        },
+                      ),
+                      onTap: () {
+                        Navigator.pop(sheet);
+                        _select(s);
+                      },
+                    ),
                   ),
+                ListTile(
+                  leading: const SizedBox(width: 40, child: Icon(Icons.add)),
+                  title: const Text('Sambungan baru'),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    _select(null);
+                  },
                 ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: IndexedStack(
-            index: _active,
-            children: [
-              for (final (i, s) in _sessions.indexed)
-                ExcludeFocus(
-                  key: s.key,
-                  excluding: i != _active,
-                  child: TerminalPane(s),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // Layar lebar: daftar di samping. Layar sempit (HP): daftar di laci.
-    if (MediaQuery.sizeOf(context).width >= 720) {
-      return Scaffold(
-        body: Row(
-          children: [
-            SizedBox(width: 280, child: _hostList()),
-            const VerticalDivider(width: 1),
-            Expanded(child: _workspace()),
-          ],
-        ),
-      );
-    }
-    return Scaffold(
-      appBar: AppBar(title: const Text('Sambung')),
-      drawer: Drawer(
-        child: SafeArea(
-          child: Builder(
-            builder: (context) =>
-                _hostList(afterSelect: Scaffold.of(context).closeDrawer),
+              ],
+            ),
           ),
         ),
       ),
-      body: SafeArea(child: _workspace()),
     );
   }
+
+  List<Widget> _globalActions() => [
+    if (widget.sync.github.configured) SyncButton(widget.sync),
+    IconButton(
+      tooltip: 'Tampilan',
+      icon: const Icon(Icons.tune),
+      onPressed: _settings,
+    ),
+    IconButton(
+      tooltip: 'Kunci brankas (memutus semua sesi)',
+      icon: const Icon(Icons.lock_outline),
+      onPressed: _lock,
+    ),
+  ];
+
+  Widget _tabBar() => Material(
+    color: Theme.of(context).colorScheme.surfaceContainerLowest,
+    child: SizedBox(
+      height: 52,
+      child: Row(
+        children: [
+          const SizedBox(width: 8),
+          _Tab(
+            title: 'Host',
+            icon: const Icon(Icons.dns_outlined, size: 18),
+            active: _active == null,
+            onTap: () => _select(null),
+          ),
+          Expanded(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final s in _sessions)
+                  ListenableBuilder(
+                    key: ObjectKey(s),
+                    listenable: s,
+                    builder: (_, _) => _Tab(
+                      title: _title(s),
+                      tooltip:
+                          '${s.host.username}@${s.host.address}, '
+                          '${_statusText(s.status).toLowerCase()}',
+                      icon: _StatusIcon(s.status),
+                      active: s == _active,
+                      onTap: () => _select(s),
+                      onClose: () => _close(s),
+                    ),
+                  ),
+                if (_active != null)
+                  IconButton(
+                    tooltip: 'Sambungan baru (Ctrl+Shift+T)',
+                    icon: const Icon(Icons.add),
+                    onPressed: () => _select(null),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Cari apa saja (Ctrl+Shift+K)',
+            icon: const Icon(Icons.search),
+            onPressed: _palette,
+          ),
+          ..._globalActions(),
+          const SizedBox(width: 8),
+        ],
+      ),
+    ),
+  );
+
+  PreferredSizeWidget _mobileBar() {
+    final s = _active;
+    if (s == null) {
+      return AppBar(title: const Text('Host'), actions: _globalActions());
+    }
+    return AppBar(
+      toolbarHeight: 52,
+      titleSpacing: 0,
+      leading: IconButton(
+        tooltip: 'Daftar host',
+        icon: const Icon(Icons.arrow_back),
+        onPressed: () => _select(null),
+      ),
+      title: ListenableBuilder(
+        listenable: s,
+        builder: (context, _) => InkWell(
+          onTap: _switcher,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                _StatusIcon(s.status),
+                Flexible(
+                  child: Text(
+                    _title(s),
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                const Icon(Icons.expand_more, size: 20),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        PopupMenuButton<VoidCallback>(
+          tooltip: 'Menu sesi',
+          onSelected: (run) => run(),
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: () => _connect(s.host),
+              child: const Text('Duplikat sesi'),
+            ),
+            PopupMenuItem(
+              value: () => _editSession(s),
+              child: Text(s.saved ? 'Ubah host' : 'Simpan host'),
+            ),
+            PopupMenuItem(value: _settings, child: const Text('Tampilan')),
+            PopupMenuItem(
+              value: () => _close(s),
+              child: const Text('Tutup sesi'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Jalan kembali ke terminal dari daftar host di HP.
+  Widget _openSessionsBar() {
+    final c = Theme.of(context).colorScheme;
+    final one = _sessions.length == 1;
+    return Material(
+      color: c.primaryContainer,
+      child: SafeArea(
+        top: false,
+        child: ListTile(
+          textColor: c.onPrimaryContainer,
+          iconColor: c.onPrimaryContainer,
+          leading: const Icon(Icons.terminal),
+          title: Text(
+            one ? _title(_sessions.first) : '${_sessions.length} sesi terbuka',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: one ? const Text('Kembali ke terminal') : null,
+          trailing: Icon(one ? Icons.arrow_forward : Icons.expand_less),
+          onTap: one ? () => _select(_sessions.first) : _switcher,
+        ),
+      ),
+    );
+  }
+
+  Widget _saveOffer(Session s) => ListenableBuilder(
+    listenable: Listenable.merge([s, _vault]),
+    builder: (context, _) {
+      if (s.saved ||
+          s.status != SessionStatus.connected ||
+          _dismissed.contains(s)) {
+        return const SizedBox.shrink();
+      }
+      return Material(
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 16),
+          child: Row(
+            children: [
+              const Expanded(child: Text('Simpan host ini untuk nanti?')),
+              TextButton(
+                onPressed: () => _editSession(s),
+                child: const Text('Simpan'),
+              ),
+              IconButton(
+                tooltip: 'Tidak perlu',
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(() => _dismissed.add(s)),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final narrow = MediaQuery.sizeOf(context).width < narrowWidth;
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final active = _active;
+    // Susunan isi sama di semua lebar, supaya terminal tidak dibuat ulang
+    // saat HP diputar atau jendela diubah ukurannya.
+    return PopScope(
+      canPop: active == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _select(null);
+      },
+      child: Focus(
+        canRequestFocus: false,
+        onKeyEvent: (_, event) => _onAppKey(event),
+        child: Scaffold(
+          appBar: narrow ? _mobileBar() : null,
+          floatingActionButton: narrow && active == null
+              ? FloatingActionButton.extended(
+                  icon: const Icon(Icons.add),
+                  label: const Text('Host baru'),
+                  onPressed: _edit,
+                )
+              : null,
+          bottomNavigationBar:
+              narrow && active == null && _sessions.isNotEmpty && !keyboardOpen
+              ? _openSessionsBar()
+              : null,
+          body: SafeArea(
+            child: Column(
+              children: [
+                // HP mendatar dengan keyboard terbuka: sisakan tempat untuk
+                // terminal.
+                if (!narrow && !(isTouch && keyboardOpen && active != null))
+                  _tabBar(),
+                if (active != null) _saveOffer(active),
+                Expanded(
+                  key: _stackKey,
+                  child: IndexedStack(
+                    index: active == null ? 0 : _sessions.indexOf(active) + 1,
+                    children: [
+                      ExcludeFocus(
+                        excluding: active != null,
+                        child: HostsPage(
+                          vault: _vault,
+                          prefs: _prefs,
+                          searchFocus: _search,
+                          connected: (id) =>
+                              _sessions.where((s) => s.host.id == id).length,
+                          onConnect: _connect,
+                          onQuickConnect: _quickConnect,
+                          onAdd: _edit,
+                          onAction: _onAction,
+                        ),
+                      ),
+                      for (final s in _sessions)
+                        ExcludeFocus(
+                          key: s.key,
+                          excluding: s != active,
+                          child: TerminalPane(
+                            s,
+                            prefs: _prefs,
+                            onAppKey: _onAppKey,
+                            onEdit: () => _editSession(s),
+                            onClose: () => _close(s),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (isTouch && active != null)
+                  KeyBar(active, keyboardOpen: keyboardOpen),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _statusText(SessionStatus s) => switch (s) {
+  SessionStatus.connecting => 'Menghubungkan',
+  SessionStatus.connected => 'Tersambung',
+  SessionStatus.ended => 'Selesai',
+  SessionStatus.failed => 'Gagal',
+};
+
+/// Bentuknya berbeda tiap keadaan, jadi tidak bergantung pada warna saja.
+class _StatusIcon extends StatelessWidget {
+  const _StatusIcon(this.status);
+  final SessionStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Semantics(
+      label: _statusText(status),
+      child: SizedBox.square(
+        dimension: 18,
+        child: switch (status) {
+          SessionStatus.connecting => const Padding(
+            padding: EdgeInsets.all(2),
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          SessionStatus.connected => Icon(
+            Icons.circle,
+            size: 10,
+            color: c.primary,
+          ),
+          SessionStatus.ended => Icon(
+            Icons.link_off,
+            size: 18,
+            color: c.onSurfaceVariant,
+          ),
+          SessionStatus.failed => Icon(
+            Icons.error_outline,
+            size: 18,
+            color: c.error,
+          ),
+        },
+      ),
+    );
+  }
+}
+
+class _Tab extends StatelessWidget {
+  const _Tab({
+    required this.title,
+    required this.icon,
+    required this.active,
+    required this.onTap,
+    this.onClose,
+    this.tooltip,
+  });
+
+  final String title;
+  final String? tooltip;
+  final Widget icon;
+  final bool active;
+  final VoidCallback onTap;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final tab = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+      child: Material(
+        color: !active
+            ? Colors.transparent
+            : c.brightness == Brightness.dark
+            ? c.surfaceContainerHighest
+            : c.surfaceContainer,
+        borderRadius: BorderRadius.circular(8),
+        child: GestureDetector(
+          // Klik tengah menutup tab, seperti di browser.
+          onTertiaryTapUp: onClose == null ? null : (_) => onClose!(),
+          child: InkWell(
+            canRequestFocus: false,
+            borderRadius: BorderRadius.circular(8),
+            onTap: onTap,
+            child: Container(
+              height: 40,
+              padding: EdgeInsets.only(
+                left: 12,
+                right: onClose == null ? 14 : 2,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  icon,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 180),
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: active ? c.onSurface : c.onSurfaceVariant,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  if (onClose != null)
+                    IconButton(
+                      tooltip: 'Tutup $title',
+                      iconSize: 16,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 32,
+                        height: 32,
+                      ),
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(Icons.close),
+                      onPressed: onClose,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Semantics(
+      selected: active,
+      child: tooltip == null ? tab : Tooltip(message: tooltip, child: tab),
+    );
+  }
+}
+
+class _SecretDialog extends StatefulWidget {
+  const _SecretDialog(this.host, this.prompt, {required this.echo});
+  final Host host;
+  final String prompt;
+  final bool echo;
+
+  @override
+  State<_SecretDialog> createState() => _SecretDialogState();
+}
+
+class _SecretDialogState extends State<_SecretDialog> {
+  final _text = TextEditingController();
+  late bool _show = widget.echo;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Masuk ke ${widget.host.label}'),
+    content: SizedBox(
+      width: 400,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          Text('${widget.host.username}@${widget.host.address}'),
+          TextField(
+            controller: _text,
+            autofocus: true,
+            obscureText: !_show,
+            autocorrect: false,
+            enableSuggestions: false,
+            onSubmitted: (v) => Navigator.pop(context, v),
+            decoration: InputDecoration(
+              labelText: widget.prompt,
+              suffixIcon: IconButton(
+                tooltip: _show ? 'Sembunyikan' : 'Tampilkan',
+                icon: Icon(
+                  _show
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+                onPressed: () => setState(() => _show = !_show),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Batal'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _text.text),
+        child: const Text('Masuk'),
+      ),
+    ],
+  );
 }

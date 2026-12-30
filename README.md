@@ -7,7 +7,11 @@ disinkronkan lewat repo GitHub private milik pengguna sendiri.
   sudah terenkripsi.
 - Sinkronisasi opsional. Perubahan dari beberapa perangkat digabung per host.
 
-Masih dalam pengembangan. Versi Android belum diuji.
+- Satu tampilan untuk desktop dan HP: daftar host dengan pencarian dan grup,
+  sambung cepat lewat `user@alamat`, banyak sesi, dan baris tombol terminal di
+  layar sentuh. Pintasan keyboard ada di menu Tampilan.
+
+Masih dalam pengembangan. Versi Android baru diuji di emulator.
 
 ## Build
 
