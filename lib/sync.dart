@@ -111,8 +111,8 @@ class SyncService extends ChangeNotifier {
       final remote = await github.read(config);
       if (_stopped) return;
       if (remote != null) {
-        final hosts = await vault.openRemote(remote.text);
-        if (hosts == null) {
+        final opened = await vault.openRemote(remote.text);
+        if (opened == null) {
           throw const GitHubException(
             'Brankas di GitHub memakai kunci lain. Putuskan lalu sambungkan '
             'ulang untuk menggabungkannya.',
@@ -121,7 +121,7 @@ class SyncService extends ChangeNotifier {
         _merging = true;
         final bool behind;
         try {
-          behind = await vault.merge(hosts);
+          behind = await vault.merge(opened);
         } finally {
           _merging = false;
         }

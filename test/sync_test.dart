@@ -6,6 +6,8 @@ import 'package:sambung/github.dart';
 import 'package:sambung/sync.dart';
 import 'package:sambung/vault.dart';
 
+import 'old_vault.dart' as old;
+
 const fast = KdfParams(memory: 64, iterations: 1);
 
 /// Tiruan bagian API GitHub yang dipakai aplikasi.
@@ -322,5 +324,116 @@ void main() {
     await a.trust(old, 'SHA256:abc');
     expect(a.hosts.single.label, 'nama baru');
     expect(a.hosts.single.fingerprint, 'SHA256:abc');
+  });
+
+  test(
+    'recovery key memulihkan, dan password baru sampai ke perangkat lain',
+    () async {
+      final (a, sa) = await first();
+      final code = newRecoveryCode();
+      expect(a.hasRecovery, isFalse);
+      await a.setRecovery(code);
+      await sa.sync();
+      expect(server.content, isNot(contains(code)));
+      final (b, sb) = await second();
+      expect(b.hasRecovery, isTrue);
+
+      // Perangkat baru yang hanya punya recovery key.
+      final typed = code
+          .toLowerCase()
+          .replaceAll('-', ' ')
+          .replaceAll('0', 'o');
+      final opened = await OpenedVault.withRecovery(server.content!, typed);
+      final c = await Vault.install(
+        file('c'),
+        await opened.withNewPassword('baru', kdf: fast),
+        config(),
+      );
+      await service(c).sync();
+      await sb.sync();
+      for (final text in [server.content!, file('b').readAsStringSync()]) {
+        expect(
+          OpenedVault.withPassword(text, 'master'),
+          throwsA(isA<WrongPassword>()),
+        );
+        expect(
+          (await OpenedVault.withPassword(text, 'baru')).hosts,
+          hasLength(1),
+        );
+        expect(
+          (await OpenedVault.withRecovery(text, code)).hosts,
+          hasLength(1),
+        );
+      }
+    },
+  );
+
+  test(
+    'versi lama tetap bisa membaca dan tidak menghapus recovery key',
+    () async {
+      final (a, sa) = await first();
+      final code = newRecoveryCode();
+      await a.setRecovery(code);
+      await sa.sync();
+      final opened = await old.OpenedVault.withPassword(
+        server.content!,
+        'master',
+      );
+      final o = await old.Vault.install(file('o'), opened, config());
+      await o.put(
+        old.Host(id: 'dari-lama', label: 'L', address: 'x', username: 'u'),
+      );
+      server
+        ..content = await o.export()
+        .._version += 1;
+      expect(OpenedVault.hasRecovery(server.content!), isFalse);
+      await sa.sync();
+      expect(a.hosts, hasLength(2));
+      final again = await OpenedVault.withRecovery(server.content!, code);
+      expect(again.hosts, hasLength(2));
+      final writes = server.writes;
+      await sa.sync();
+      expect(
+        server.writes,
+        writes,
+        reason: 'sudah sama, tidak mengunggah lagi',
+      );
+    },
+  );
+
+  test(
+    'brankas dari versi lama bisa dibuka lalu diberi recovery key',
+    () async {
+      final o = await old.Vault.create(
+        file('o'),
+        'master',
+        kdf: const old.KdfParams(memory: 64, iterations: 1),
+      );
+      await o.put(old.Host(id: 'a', label: 'A', address: 'x', username: 'u'));
+      final v = await Vault.unlock(file('o'), 'master');
+      expect(v.hasRecovery, isFalse);
+      final code = newRecoveryCode();
+      await v.setRecovery(code);
+      final text = file('o').readAsStringSync();
+      expect((await OpenedVault.withRecovery(text, code)).hosts, hasLength(1));
+    },
+  );
+
+  test('kunci yang diganti orang lain di repo tidak dipercaya', () async {
+    final (a, sa) = await first();
+    final json = jsonDecode(server.content!);
+    final evil = await Vault.create(file('x'), 'jahat', kdf: fast);
+    json['wrap'] = jsonDecode(await evil.export())['wrap'];
+    server
+      ..content = jsonEncode(json)
+      .._version += 1;
+    await a.put(host('b'));
+    await sa.sync();
+    final again = await Vault.unlock(file('a'), 'master');
+    expect(again.hosts, hasLength(2));
+    expect(
+      (await OpenedVault.withPassword(server.content!, 'master')).hosts,
+      hasLength(2),
+    );
   });
 }

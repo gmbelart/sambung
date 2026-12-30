@@ -52,4 +52,34 @@ void main() {
     final again = await Vault.unlock(file, 'master-password');
     expect(again.hosts, hasLength(10));
   });
+
+  test('recovery key salah, diganti, atau belum ada ditolak', () async {
+    final vault = await Vault.create(file, 'master-password', kdf: fast);
+    await vault.put(host());
+    expect(
+      OpenedVault.withRecovery(file.readAsStringSync(), 'x'),
+      throwsA(isA<NoRecovery>()),
+    );
+    final first = newRecoveryCode(), second = newRecoveryCode();
+    expect(first, matches(RegExp(r'^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$')));
+    await vault.setRecovery(first);
+    await vault.setRecovery(second);
+    final text = file.readAsStringSync();
+    expect(text, isNot(contains(second)));
+    expect(
+      OpenedVault.withRecovery(text, first),
+      throwsA(isA<WrongPassword>()),
+    );
+    final opened = await OpenedVault.withRecovery(text, second);
+    await Vault.restore(
+      file,
+      await opened.withNewPassword('password-baru', kdf: fast),
+    );
+    expect(
+      Vault.unlock(file, 'master-password'),
+      throwsA(isA<WrongPassword>()),
+    );
+    final again = await Vault.unlock(file, 'password-baru');
+    expect(again.hosts.single.password, 'sandi-server');
+  });
 }

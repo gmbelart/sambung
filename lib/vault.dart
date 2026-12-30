@@ -85,6 +85,93 @@ class KdfParams {
 
 class WrongPassword implements Exception {}
 
+/// Brankas ini belum pernah diberi recovery key.
+class NoRecovery implements Exception {}
+
+// Crockford base32: tanpa I, L, O, dan U supaya tidak salah baca.
+const _codeAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/// 160 bit acak dalam 8 kelompok, misalnya `7QK2-...`.
+String newRecoveryCode() {
+  final r = Random.secure();
+  return List.generate(
+    8,
+    (_) => List.generate(4, (_) => _codeAlphabet[r.nextInt(32)]).join(),
+  ).join('-');
+}
+
+/// Kode sudah acak penuh, jadi tidak butuh Argon2id seperti password.
+Future<List<int>> _recoveryKey(String code) async {
+  final clean = code
+      .toUpperCase()
+      .replaceAll('O', '0')
+      .replaceAll(RegExp('[IL]'), '1')
+      .replaceAll(RegExp('[^0-9A-Z]'), '');
+  final key = await Hkdf(hmac: Hmac.sha256(), outputLength: 32).deriveKey(
+    secretKey: SecretKey(utf8.encode(clean)),
+    info: utf8.encode('sambung recovery v1'),
+  );
+  return key.extractBytes();
+}
+
+/// Kunci data yang dibungkus master password dan, bila ada, recovery key.
+/// Ikut disinkronkan, dan yang terbaru menang.
+class _Keys {
+  const _Keys(this.wrap, this.recovery, this.at);
+
+  final Map<String, dynamic> wrap;
+  final Map<String, dynamic>? recovery;
+  final DateTime at;
+
+  /// Dari versi sebelum ada recovery key.
+  static final _old = DateTime.utc(1970);
+
+  static Future<Map<String, dynamic>> wrapWith(
+    String password,
+    List<int> dataKey,
+    KdfParams kdf,
+  ) async {
+    final salt = _randomBytes(16);
+    return {
+      'salt': base64.encode(salt),
+      'memory': kdf.memory,
+      'iterations': kdf.iterations,
+      ...await _seal(dataKey, await _derive(password, salt, kdf)),
+    };
+  }
+
+  /// Salinan terenkripsinya yang dipercaya, supaya orang yang bisa menulis ke
+  /// repo tidak bisa mengganti kunci di semua perangkat.
+  static Future<_Keys> read(Map<String, dynamic> json, List<int> key) async {
+    if (json['keys'] == null) return _Keys(json['wrap'], null, _old);
+    final j = jsonDecode(utf8.decode(await _open(json['keys'], key)));
+    return _Keys(j['wrap'], j['recovery'], DateTime.parse(j['at']));
+  }
+
+  Map<String, Object?> toJson() => {
+    'wrap': wrap,
+    'recovery': recovery,
+    'at': at.toIso8601String(),
+  };
+
+  _Keys changed({Map<String, dynamic>? wrap, Map<String, dynamic>? recovery}) =>
+      _Keys(wrap ?? this.wrap, recovery ?? this.recovery, _after(at));
+
+  bool wins(_Keys other) {
+    final time = at.compareTo(other.at);
+    if (time != 0) return time > 0;
+    return jsonEncode(this).compareTo(jsonEncode(other)) > 0;
+  }
+}
+
+/// Jam perangkat bisa mundur, tapi perubahan baru harus tetap menang.
+DateTime _after(DateTime? old) {
+  final now = DateTime.now().toUtc();
+  return old == null || now.isAfter(old)
+      ? now
+      : old.add(const Duration(milliseconds: 1));
+}
+
 final _aes = AesGcm.with256bits();
 
 Future<List<int>> _derive(String password, List<int> salt, KdfParams p) {
@@ -117,10 +204,10 @@ Future<List<int>> _open(Map<String, dynamic> m, List<int> key) => _aes.decrypt(
 
 /// Isi brankas yang sudah didekripsi, dari file lokal atau dari GitHub.
 class OpenedVault {
-  OpenedVault._(this._dataKey, this._wrap, this.hosts);
+  OpenedVault._(this._dataKey, this._keys, this.hosts);
 
   final List<int> _dataKey;
-  final Map<String, dynamic> _wrap;
+  final _Keys _keys;
   final Map<String, Host> hosts;
 
   static Future<OpenedVault> withPassword(String text, String password) async {
@@ -142,15 +229,48 @@ class OpenedVault {
     } on SecretBoxAuthenticationError {
       throw WrongPassword();
     }
-    return OpenedVault._(dataKey, wrap, await _readHosts(json, dataKey));
+    return _read(json, dataKey);
   }
+
+  static bool hasRecovery(String text) => _parse(text)['recovery'] != null;
+
+  static Future<OpenedVault> withRecovery(String text, String code) async {
+    final json = _parse(text);
+    final recovery = json['recovery'];
+    if (recovery == null) throw NoRecovery();
+    final List<int> dataKey;
+    try {
+      dataKey = await _open(recovery, await _recoveryKey(code));
+    } on SecretBoxAuthenticationError {
+      throw WrongPassword();
+    }
+    return _read(json, dataKey);
+  }
+
+  static Future<OpenedVault> _read(
+    Map<String, dynamic> json,
+    List<int> dataKey,
+  ) async => OpenedVault._(
+    dataKey,
+    await _Keys.read(json, dataKey),
+    await _readHosts(json, dataKey),
+  );
+
+  /// Mengganti master password. Recovery key tetap berlaku.
+  Future<OpenedVault> withNewPassword(
+    String password, {
+    KdfParams kdf = const KdfParams(),
+  }) async => OpenedVault._(
+    _dataKey,
+    _keys.changed(wrap: await _Keys.wrapWith(password, _dataKey, kdf)),
+    hosts,
+  );
 
   /// Dengan kunci yang disimpan perangkat ini, tanpa master password.
   static Future<OpenedVault> withKey(String text, List<int> dataKey) async {
     final json = _parse(text);
     try {
-      final hosts = await _readHosts(json, dataKey);
-      return OpenedVault._(dataKey, json['wrap'], hosts);
+      return await _read(json, dataKey);
     } on SecretBoxAuthenticationError {
       throw WrongPassword();
     }
@@ -183,13 +303,13 @@ bool _wins(Host a, Host b) {
 }
 
 /// Brankas terenkripsi. Isi dienkripsi dengan kunci data acak, dan kunci itu
-/// dibungkus oleh master password (nanti juga oleh recovery key).
+/// dibungkus oleh master password dan recovery key.
 class Vault extends ChangeNotifier {
-  Vault._(this.file, this._dataKey, this._wrap, this._hosts, this._sync);
+  Vault._(this.file, this._dataKey, this._keys, this._hosts, this._sync);
 
   final File file;
   List<int> _dataKey;
-  Map<String, dynamic> _wrap;
+  _Keys _keys;
   final Map<String, Host> _hosts;
   SyncConfig? _sync;
   Future<void> _pending = Future.value();
@@ -206,15 +326,15 @@ class Vault extends ChangeNotifier {
     KdfParams kdf = const KdfParams(),
     SyncConfig? sync,
   }) async {
-    final salt = _randomBytes(16);
     final dataKey = _randomBytes(32);
-    final wrap = {
-      'salt': base64.encode(salt),
-      'memory': kdf.memory,
-      'iterations': kdf.iterations,
-      ...await _seal(dataKey, await _derive(password, salt, kdf)),
-    };
-    final vault = Vault._(file, dataKey, wrap, {}, sync);
+    final wrap = await _Keys.wrapWith(password, dataKey, kdf);
+    final vault = Vault._(
+      file,
+      dataKey,
+      _Keys(wrap, null, _after(null)),
+      {},
+      sync,
+    );
     await vault._save();
     return vault;
   }
@@ -234,6 +354,23 @@ class Vault extends ChangeNotifier {
     return _opened(file, text, await OpenedVault.withKey(text, dataKey));
   }
 
+  /// Menyimpan hasil pemulihan ke brankas perangkat ini.
+  static Future<Vault> restore(File file, OpenedVault opened) async {
+    final vault = await _opened(file, await file.readAsString(), opened);
+    await vault._save();
+    return vault;
+  }
+
+  bool get hasRecovery => _keys.recovery != null;
+
+  /// Kode sebelumnya tidak berlaku lagi untuk brankas yang terbaru.
+  Future<void> setRecovery(String code) async {
+    final sealed = await _seal(_dataKey, await _recoveryKey(code));
+    _keys = _keys.changed(recovery: sealed);
+    notifyListeners();
+    await _save();
+  }
+
   static Future<Vault> _opened(
     File file,
     String text,
@@ -246,7 +383,7 @@ class Vault extends ChangeNotifier {
     return Vault._(
       file,
       opened._dataKey,
-      opened._wrap,
+      opened._keys,
       opened.hosts,
       sync == null ? null : SyncConfig.fromJson(sync),
     );
@@ -258,7 +395,7 @@ class Vault extends ChangeNotifier {
     OpenedVault remote,
     SyncConfig sync,
   ) async {
-    final vault = Vault._(file, remote._dataKey, remote._wrap, {
+    final vault = Vault._(file, remote._dataKey, remote._keys, {
       ...remote.hosts,
     }, sync);
     await vault._save();
@@ -266,12 +403,7 @@ class Vault extends ChangeNotifier {
   }
 
   Future<void> put(Host host) {
-    // Jam perangkat bisa mundur, tapi perubahan baru harus tetap menang.
-    final now = DateTime.now().toUtc();
-    final old = _hosts[host.id]?.updatedAt;
-    host.updatedAt = old == null || now.isAfter(old)
-        ? now
-        : old.add(const Duration(milliseconds: 1));
+    host.updatedAt = _after(_hosts[host.id]?.updatedAt);
     _hosts[host.id] = host;
     notifyListeners();
     return _save();
@@ -305,28 +437,34 @@ class Vault extends ChangeNotifier {
 
   /// Membuka file dari GitHub dengan kunci brankas ini, atau null bila file
   /// itu memakai kunci lain.
-  Future<Map<String, Host>?> openRemote(String text) async {
+  Future<OpenedVault?> openRemote(String text) async {
     try {
-      return await _readHosts(_parse(text), _dataKey);
-    } on SecretBoxAuthenticationError {
+      return await OpenedVault.withKey(text, _dataKey);
+    } on WrongPassword {
       return null;
     }
   }
 
   /// Menggabungkan per host. Hasilnya true bila [remote] perlu diperbarui.
-  Future<bool> merge(Map<String, Host> remote) async {
+  Future<bool> merge(OpenedVault remote) async {
     var changed = false;
-    for (final r in remote.values) {
+    if (remote._keys.wins(_keys)) {
+      _keys = remote._keys;
+      changed = true;
+    }
+    for (final r in remote.hosts.values) {
       final mine = _hosts[r.id];
       if (mine == null || _wins(r, mine)) {
         _hosts[r.id] = r;
         changed = true;
       }
     }
-    final behind = _hosts.values.any((h) {
-      final r = remote[h.id];
-      return r == null || _wins(h, r);
-    });
+    final behind =
+        _keys.wins(remote._keys) ||
+        _hosts.values.any((h) {
+          final r = remote.hosts[h.id];
+          return r == null || _wins(h, r);
+        });
     if (changed) {
       notifyListeners();
       await _save();
@@ -338,15 +476,17 @@ class Vault extends ChangeNotifier {
   /// master password-nya mengikuti brankas GitHub.
   Future<void> adopt(OpenedVault remote, SyncConfig sync) async {
     _dataKey = remote._dataKey;
-    _wrap = remote._wrap;
+    _keys = remote._keys;
     _sync = sync;
-    await merge(remote.hosts);
+    await merge(remote);
     await _save();
   }
 
   Future<Map<String, Object>> _contents() async => {
     'version': 1,
-    'wrap': _wrap,
+    'wrap': _keys.wrap,
+    'recovery': ?_keys.recovery,
+    'keys': await _seal(utf8.encode(jsonEncode(_keys)), _dataKey),
     'data': await _seal(
       utf8.encode(jsonEncode(_hosts.values.toList())),
       _dataKey,
