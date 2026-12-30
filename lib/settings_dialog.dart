@@ -16,7 +16,8 @@ class SettingsDialog extends StatelessWidget {
 
   static const _shortcuts = [
     ('Cari sesi, host, atau perintah', 'Ctrl+Shift+K'),
-    ('Sambungan baru', 'Ctrl+Shift+T'),
+    ('Terminal lokal baru', 'Ctrl+Shift+T'),
+    ('Daftar host', 'Ctrl+Shift+H'),
     ('Tutup sesi', 'Ctrl+Shift+W'),
     ('Pindah sesi', 'Ctrl+Tab'),
     ('Ke sesi nomor 1 sampai 9', 'Alt+1 ... 9'),

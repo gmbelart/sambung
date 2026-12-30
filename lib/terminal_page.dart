@@ -22,6 +22,9 @@ bool get isTouch =>
     defaultTargetPlatform == TargetPlatform.android ||
     defaultTargetPlatform == TargetPlatform.iOS;
 
+/// Komputer yang bisa membuka terminal lokal.
+bool get hasLocalShell => !isTouch;
+
 enum SessionStatus { connecting, connected, ended, failed }
 
 /// Keadaan tombol Ctrl dan Alt di layar sentuh.
@@ -40,16 +43,8 @@ typedef AskSecret = Future<String?> Function(
   bool echo,
 });
 
-/// Satu tab koneksi. Tetap hidup selama tab belum ditutup.
-class Session extends ChangeNotifier {
-  Session(this.host, this.vault, this.confirmHostKey, this.askSecret) {
-    unawaited(_connect());
-  }
-
-  Host host;
-  final Vault vault;
-  final ConfirmHostKey confirmHostKey;
-  final AskSecret askSecret;
+/// Satu tab terminal. Tetap hidup selama tab belum ditutup.
+abstract class Session extends ChangeNotifier {
   final terminal = Terminal(maxLines: 10000);
   final controller = TerminalController();
   final focus = FocusNode();
@@ -72,200 +67,63 @@ class Session extends ChangeNotifier {
   /// Penjelasan saat gagal, dan detail teknisnya.
   String message = '', detail = '';
 
-  /// Password yang diketik saat diminta, supaya sambung ulang tidak bertanya
-  /// lagi. Hanya di memori.
-  String typedPassword = '';
-
   Sticky ctrl = Sticky.off, alt = Sticky.off;
 
-  SSHClient? _client;
   bool _closed = false;
+  bool get closed => _closed;
 
-  /// Bertambah tiap kali menyambung, supaya hasil koneksi lama diabaikan.
-  int _attempt = 0;
+  /// Tab dengan id yang sama diberi nomor urut.
+  String get id;
+  String get label;
 
-  bool get saved => vault.hosts.any((h) => h.id == host.id);
+  /// Keterangan di bawah nama, misalnya alamat server.
+  String get subtitle;
+  String get statusText;
 
-  void _set(SessionStatus s, [String text = '', String more = '']) {
+  /// Tulisan tombol untuk memulai lagi sesi yang sudah selesai.
+  String get restartText;
+
+  void reconnect();
+
+  /// Menghentikan koneksi atau proses di balik terminal.
+  @protected
+  void release();
+
+  @protected
+  void setStatus(SessionStatus s, [String text = '', String more = '']) {
     status = s;
     message = text;
     detail = more;
     if (!_closed) notifyListeners();
   }
 
-  void reconnect() {
-    if (_closed || status == SessionStatus.connecting) return;
-    _client?.close();
-    // Host bisa sudah diubah sejak tab dibuka.
-    host = vault.hosts.where((h) => h.id == host.id).firstOrNull ?? host;
-    controller.clearSelection();
-    unawaited(_connect());
+  /// Menyiapkan terminal untuk sesi baru dan mengalirkan ketikan ke [send].
+  @protected
+  void attach(
+    void Function(List<int> data) send,
+    void Function(int w, int h, int pw, int ph) resize,
+  ) {
+    // Kembali ke layar utama bila sesi lama putus saat vim atau htop.
+    terminal.write('\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[0m');
+    terminal.buffer.clear();
+    terminal.buffer.setCursor(0, 0);
+    terminal.onOutput = (data) => send(utf8.encode(_modify(data)));
+    terminal.onResize = resize;
+    resize(terminal.viewWidth, terminal.viewHeight, 0, 0);
   }
 
-  Future<String?> _password() async {
-    if (host.password.isNotEmpty) return host.password;
-    if (typedPassword.isNotEmpty) return typedPassword;
-    final answer = await askSecret(host, 'Password');
-    if (answer != null) typedPassword = answer;
-    return answer;
-  }
-
-  Future<List<String>?> _userInfo(SSHUserInfoRequest request) async {
-    final answers = <String>[];
-    for (final p in request.prompts) {
-      final isPassword =
-          !p.echo && p.promptText.toLowerCase().contains('password');
-      final answer = isPassword
-          ? await _password()
-          : await askSecret(host, p.promptText.trim(), echo: p.echo);
-      if (answer == null) return null;
-      answers.add(answer);
-    }
-    return answers;
-  }
-
-  Future<void> _connect() async {
-    final attempt = ++_attempt;
-    bool stale() => _closed || attempt != _attempt;
-    final host = this.host;
-    var rejected = '';
-    SSHClient? client;
-    _set(SessionStatus.connecting);
-    try {
-      final identities = host.privateKey.isEmpty
-          ? null
-          : SSHKeyPair.fromPem(
-              host.privateKey,
-              host.passphrase.isEmpty ? null : host.passphrase,
-            );
-      final socket = await SSHSocket.connect(
-        host.address,
-        host.port,
-        timeout: const Duration(seconds: 15),
-      );
-      if (stale()) {
-        socket.destroy();
-        return;
-      }
-      client = _client = SSHClient(
-        socket,
-        username: host.username,
-        identities: identities,
-        onVerifyHostKey: (type, bytes) async {
-          final print = utf8.decode(bytes);
-          if (host.fingerprint == print) return true;
-          if (host.fingerprint.isNotEmpty) {
-            rejected = 'Tersimpan: ${host.fingerprint}\nDiterima: $print';
-            return false;
-          }
-          if (!await confirmHostKey(host, type, print)) return false;
-          host.fingerprint = print;
-          await vault.trust(host, print);
-          return true;
-        },
-        // Dengan private key, password hanya dipakai bila memang disimpan.
-        onPasswordRequest: host.password.isEmpty && identities != null
-            ? null
-            : _password,
-        onUserInfoRequest: _userInfo,
-      );
-      final shell = await client.shell(
-        pty: SSHPtyConfig(
-          type: 'xterm-256color',
-          width: terminal.viewWidth,
-          height: terminal.viewHeight,
-        ),
-      );
-      if (stale()) {
-        client.close();
-        return;
-      }
-      // Kembali ke layar utama bila sesi lama putus saat vim atau htop.
-      terminal.write('\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[0m');
-      terminal.buffer.clear();
-      terminal.buffer.setCursor(0, 0);
-      terminal.onOutput = (data) => shell.write(utf8.encode(_modify(data)));
-      terminal.onResize = (w, h, pw, ph) => shell.resizeTerminal(w, h, pw, ph);
-      shell.resizeTerminal(terminal.viewWidth, terminal.viewHeight);
-      _set(SessionStatus.connected);
-      for (final stream in [shell.stdout, shell.stderr]) {
-        stream
-            .cast<List<int>>()
-            .transform(const Utf8Decoder(allowMalformed: true))
-            .listen((text) {
-              if (!stale()) terminal.write(text);
-            }, onError: (_) {});
-      }
-      await shell.done;
-      if (stale()) return;
-      _stop(client);
-      // Tanpa kode keluar berarti jaringan atau server yang terputus.
-      final dropped = shell.exitCode == null && shell.exitSignal == null;
-      _set(
-        SessionStatus.ended,
-        dropped ? 'Koneksi terputus.' : 'Sesi selesai.',
-      );
-    } catch (e) {
-      if (stale()) {
-        client?.close();
-        return;
-      }
-      _stop(client);
-      if (rejected.isNotEmpty) {
-        _set(
-          SessionStatus.failed,
-          'Identitas server ini berubah. Bisa jadi ada yang menyadap koneksi. '
-          'Jika server memang dipasang ulang, buka Ubah host lalu hapus sidik '
-          'jarinya.',
-          rejected,
-        );
-      } else {
-        if (e is SSHAuthError) typedPassword = '';
-        _set(SessionStatus.failed, _explain(e, host), '$e');
-      }
-    }
-  }
-
-  static String _explain(Object e, Host host) {
-    final text = '$e'.toLowerCase();
-    if (e is SSHAuthError) {
-      return 'Login ditolak. Periksa username, password, atau private key.';
-    }
-    if (e is SSHHostkeyError) return 'Server ini tidak dipercaya.';
-    if (e is SSHKeyDecodeError) {
-      return 'Private key tidak bisa dibuka. Periksa key dan passphrase-nya.';
-    }
-    if (e is TimeoutException || text.contains('timed out')) {
-      return 'Server tidak menjawab. Pastikan server menyala dan jaringan atau '
-          'VPN sudah benar.';
-    }
-    if (text.contains('refused')) {
-      return 'Server menolak koneksi di port ${host.port}. Pastikan SSH aktif '
-          'dan port-nya benar.';
-    }
-    if (text.contains('host lookup')) {
-      return 'Alamat ${host.address} tidak ditemukan. Periksa penulisannya.';
-    }
-    if (text.contains('unreachable')) {
-      return 'Server tidak terjangkau dari jaringan ini.';
-    }
-    if (e is SocketException) return 'Koneksi ke server gagal.';
-    return 'Koneksi terputus sebelum terminal siap.';
-  }
-
-  void _stop(SSHClient? client) {
+  @protected
+  void detach() {
     terminal.onOutput = null;
     terminal.onResize = null;
     ctrl = alt = Sticky.off;
-    client?.close();
   }
 
   void close() {
     if (_closed) return;
     _closed = true;
-    terminal.onOutput = null;
-    terminal.onResize = null;
-    _client?.close();
+    detach();
+    release();
     // Terminal masih terpasang sampai frame berikutnya.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       input.dispose();
@@ -336,6 +194,22 @@ class Session extends ChangeNotifier {
     toBottom();
   }
 
+  /// Tombol dari keyboard fisik. Dikirim setelah huruf sebelumnya sampai.
+  bool sendKey(
+    TerminalKey key, {
+    required bool ctrl,
+    required bool alt,
+    required bool shift,
+  }) {
+    final send = terminal.onOutput;
+    var data = '';
+    terminal.onOutput = (text) => data += text;
+    final known = terminal.keyInput(key, ctrl: ctrl, alt: alt, shift: shift);
+    terminal.onOutput = send;
+    if (known) input.afterText(() => terminal.onOutput?.call(data));
+    return known;
+  }
+
   void toBottom() {
     if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
   }
@@ -361,6 +235,215 @@ class Session extends ChangeNotifier {
       b.createAnchor(0, 0),
       b.createAnchor(terminal.viewWidth, b.height - 1),
     );
+  }
+}
+
+/// Tab yang tersambung ke server lewat SSH.
+class SshSession extends Session {
+  SshSession(this.host, this.vault, this.confirmHostKey, this.askSecret) {
+    unawaited(_connect());
+  }
+
+  Host host;
+  final Vault vault;
+  final ConfirmHostKey confirmHostKey;
+  final AskSecret askSecret;
+
+  /// Password yang diketik saat diminta, supaya sambung ulang tidak bertanya
+  /// lagi. Hanya di memori.
+  String typedPassword = '';
+
+  SSHClient? _client;
+
+  /// Bertambah tiap kali menyambung, supaya hasil koneksi lama diabaikan.
+  int _attempt = 0;
+
+  bool get saved => vault.hosts.any((h) => h.id == host.id);
+
+  @override
+  String get id => host.id;
+
+  @override
+  String get label => host.label;
+
+  @override
+  String get subtitle => '${host.username}@${host.address}:${host.port}';
+
+  @override
+  String get statusText => switch (status) {
+    SessionStatus.connecting => 'Menghubungkan',
+    SessionStatus.connected => 'Tersambung',
+    SessionStatus.ended => 'Selesai',
+    SessionStatus.failed => 'Gagal',
+  };
+
+  @override
+  String get restartText => 'Sambung lagi';
+
+  @override
+  void reconnect() {
+    if (_closed || status == SessionStatus.connecting) return;
+    _client?.close();
+    // Host bisa sudah diubah sejak tab dibuka.
+    host = vault.hosts.where((h) => h.id == host.id).firstOrNull ?? host;
+    controller.clearSelection();
+    unawaited(_connect());
+  }
+
+  @override
+  void release() => _client?.close();
+
+  Future<String?> _password() async {
+    if (host.password.isNotEmpty) return host.password;
+    if (typedPassword.isNotEmpty) return typedPassword;
+    final answer = await askSecret(host, 'Password');
+    if (answer != null) typedPassword = answer;
+    return answer;
+  }
+
+  Future<List<String>?> _userInfo(SSHUserInfoRequest request) async {
+    final answers = <String>[];
+    for (final p in request.prompts) {
+      final isPassword =
+          !p.echo && p.promptText.toLowerCase().contains('password');
+      final answer = isPassword
+          ? await _password()
+          : await askSecret(host, p.promptText.trim(), echo: p.echo);
+      if (answer == null) return null;
+      answers.add(answer);
+    }
+    return answers;
+  }
+
+  Future<void> _connect() async {
+    final attempt = ++_attempt;
+    bool stale() => _closed || attempt != _attempt;
+    final host = this.host;
+    var rejected = '';
+    SSHClient? client;
+    setStatus(SessionStatus.connecting);
+    try {
+      final identities = host.privateKey.isEmpty
+          ? null
+          : SSHKeyPair.fromPem(
+              host.privateKey,
+              host.passphrase.isEmpty ? null : host.passphrase,
+            );
+      final socket = await SSHSocket.connect(
+        host.address,
+        host.port,
+        timeout: const Duration(seconds: 15),
+      );
+      if (stale()) {
+        socket.destroy();
+        return;
+      }
+      client = _client = SSHClient(
+        socket,
+        username: host.username,
+        identities: identities,
+        onVerifyHostKey: (type, bytes) async {
+          final print = utf8.decode(bytes);
+          if (host.fingerprint == print) return true;
+          if (host.fingerprint.isNotEmpty) {
+            rejected = 'Tersimpan: ${host.fingerprint}\nDiterima: $print';
+            return false;
+          }
+          if (!await confirmHostKey(host, type, print)) return false;
+          host.fingerprint = print;
+          await vault.trust(host, print);
+          return true;
+        },
+        // Dengan private key, password hanya dipakai bila memang disimpan.
+        onPasswordRequest: host.password.isEmpty && identities != null
+            ? null
+            : _password,
+        onUserInfoRequest: _userInfo,
+      );
+      final shell = await client.shell(
+        pty: SSHPtyConfig(
+          type: 'xterm-256color',
+          width: terminal.viewWidth,
+          height: terminal.viewHeight,
+        ),
+      );
+      if (stale()) {
+        client.close();
+        return;
+      }
+      attach(
+        (data) => shell.write(Uint8List.fromList(data)),
+        shell.resizeTerminal,
+      );
+      setStatus(SessionStatus.connected);
+      for (final stream in [shell.stdout, shell.stderr]) {
+        stream
+            .cast<List<int>>()
+            .transform(const Utf8Decoder(allowMalformed: true))
+            .listen((text) {
+              if (!stale()) terminal.write(text);
+            }, onError: (_) {});
+      }
+      await shell.done;
+      if (stale()) return;
+      _stop(client);
+      // Tanpa kode keluar berarti jaringan atau server yang terputus.
+      final dropped = shell.exitCode == null && shell.exitSignal == null;
+      setStatus(
+        SessionStatus.ended,
+        dropped ? 'Koneksi terputus.' : 'Sesi selesai.',
+      );
+    } catch (e) {
+      if (stale()) {
+        client?.close();
+        return;
+      }
+      _stop(client);
+      if (rejected.isNotEmpty) {
+        setStatus(
+          SessionStatus.failed,
+          'Identitas server ini berubah. Bisa jadi ada yang menyadap koneksi. '
+          'Jika server memang dipasang ulang, buka Ubah host lalu hapus sidik '
+          'jarinya.',
+          rejected,
+        );
+      } else {
+        if (e is SSHAuthError) typedPassword = '';
+        setStatus(SessionStatus.failed, _explain(e, host), '$e');
+      }
+    }
+  }
+
+  static String _explain(Object e, Host host) {
+    final text = '$e'.toLowerCase();
+    if (e is SSHAuthError) {
+      return 'Login ditolak. Periksa username, password, atau private key.';
+    }
+    if (e is SSHHostkeyError) return 'Server ini tidak dipercaya.';
+    if (e is SSHKeyDecodeError) {
+      return 'Private key tidak bisa dibuka. Periksa key dan passphrase-nya.';
+    }
+    if (e is TimeoutException || text.contains('timed out')) {
+      return 'Server tidak menjawab. Pastikan server menyala dan jaringan atau '
+          'VPN sudah benar.';
+    }
+    if (text.contains('refused')) {
+      return 'Server menolak koneksi di port ${host.port}. Pastikan SSH aktif '
+          'dan port-nya benar.';
+    }
+    if (text.contains('host lookup')) {
+      return 'Alamat ${host.address} tidak ditemukan. Periksa penulisannya.';
+    }
+    if (text.contains('unreachable')) {
+      return 'Server tidak terjangkau dari jaringan ini.';
+    }
+    if (e is SocketException) return 'Koneksi ke server gagal.';
+    return 'Koneksi terputus sebelum terminal siap.';
+  }
+
+  void _stop(SSHClient? client) {
+    detach();
+    client?.close();
   }
 }
 
@@ -484,10 +567,12 @@ class _TerminalPaneState extends State<TerminalPane> {
     final char = event.character ?? '';
     final printable =
         char.isNotEmpty && char.codeUnitAt(0) >= 0x20 && char != '\x7f';
-    if (printable && !ctrl && !alt) return toInput;
+    if (printable && !ctrl && !alt) {
+      if (!isTouch) _s.input.expectText();
+      return toInput;
+    }
     final key = keyToTerminalKey(event.logicalKey);
-    if (key == null ||
-        !_s.terminal.keyInput(key, ctrl: ctrl, alt: alt, shift: shift)) {
+    if (key == null || !_s.sendKey(key, ctrl: ctrl, alt: alt, shift: shift)) {
       return toInput;
     }
     _s.toBottom();
@@ -572,7 +657,9 @@ class _TerminalPaneState extends State<TerminalPane> {
                       alignment: Alignment.bottomCenter,
                       child: _SelectionBar(_s),
                     ),
-                  if (_s.status == SessionStatus.connecting ||
+                  // Terminal lokal siap seketika, jadi tidak perlu layar tunggu.
+                  if (_s.status == SessionStatus.connecting &&
+                          _s is SshSession ||
                       _s.status == SessionStatus.failed)
                     _StatusCard(
                       _s,
@@ -689,7 +776,7 @@ class _StatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final c = theme.colorScheme;
-    final h = session.host;
+    final ssh = session is SshSession ? session as SshSession : null;
     final failed = session.status == SessionStatus.failed;
     return ColoredBox(
       color: c.surface,
@@ -701,16 +788,16 @@ class _StatusCard extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                HostAvatar(h.label, size: 56),
+                HostAvatar(session.label, size: 56),
                 const SizedBox(height: 16),
                 Text(
-                  h.label,
+                  session.label,
                   style: theme.textTheme.titleLarge,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${h.username}@${h.address}:${h.port}',
+                  session.subtitle,
                   style: TextStyle(color: c.onSurfaceVariant),
                   textAlign: TextAlign.center,
                 ),
@@ -760,10 +847,11 @@ class _StatusCard extends StatelessWidget {
                         label: const Text('Coba lagi'),
                         onPressed: session.reconnect,
                       ),
-                      OutlinedButton(
-                        onPressed: onEdit,
-                        child: Text(session.saved ? 'Ubah host' : 'Atur host'),
-                      ),
+                      if (ssh != null)
+                        OutlinedButton(
+                          onPressed: onEdit,
+                          child: Text(ssh.saved ? 'Ubah host' : 'Atur host'),
+                        ),
                       TextButton(
                         onPressed: onClose,
                         child: const Text('Tutup'),
@@ -798,7 +886,7 @@ class _EndedBar extends StatelessWidget {
           TextButton(onPressed: onClose, child: const Text('Tutup')),
           FilledButton(
             onPressed: session.reconnect,
-            child: const Text('Sambung lagi'),
+            child: Text(session.restartText),
           ),
         ],
       ),

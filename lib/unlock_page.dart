@@ -16,6 +16,7 @@ class UnlockPage extends StatefulWidget {
     required this.onUnlocked,
     required this.quick,
     this.auto = true,
+    this.focus,
   });
 
   final File file;
@@ -28,6 +29,9 @@ class UnlockPage extends StatefulWidget {
 
   /// Langsung mencoba buka cepat, kecuali setelah pengguna menekan Kunci.
   final bool auto;
+
+  /// Fokus kolom password, bila diatur dari luar.
+  final FocusNode? focus;
 
   @override
   State<UnlockPage> createState() => _UnlockPageState();
@@ -167,6 +171,7 @@ class _UnlockPageState extends State<UnlockPage> {
   Widget _field(TextEditingController c, String label, {bool first = false}) =>
       TextField(
         controller: c,
+        focusNode: first ? widget.focus : null,
         autofocus: first,
         obscureText: !_show,
         textInputAction: first && _isNew

@@ -1,13 +1,15 @@
 # Sambung
 
-Klien SSH untuk Ubuntu dan Android, dengan brankas host terenkripsi yang
-disinkronkan lewat repo GitHub private milik pengguna sendiri.
+Terminal lokal dan klien SSH untuk Ubuntu dan Android, dengan brankas host
+terenkripsi yang disinkronkan lewat repo GitHub private milik pengguna sendiri.
 
 - Brankas memakai Argon2id dan AES-256-GCM. GitHub hanya menerima data yang
   sudah terenkripsi.
 - Sinkronisasi opsional. Perubahan dari beberapa perangkat digabung per host.
 - Buka cepat: di Android dengan sidik jari atau kunci layar, di Linux lewat
   keyring login. Master password tetap berlaku.
+- Di desktop, terminal lokal langsung terbuka saat aplikasi dimulai, tanpa
+  membuka brankas. Host tersimpan tetap memerlukan brankas.
 - Satu tampilan untuk desktop dan HP: daftar host dengan pencarian dan grup,
   sambung cepat lewat `user@alamat`, banyak sesi, dan baris tombol terminal di
   layar sentuh. Pintasan keyboard ada di menu Pengaturan.

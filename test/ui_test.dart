@@ -150,6 +150,31 @@ void main() {
       expect(sent.toString(), typed);
     });
 
+    testWidgets('Enter tidak mendahului huruf yang masih di IME', (
+      tester,
+    ) async {
+      final i = input(live: false);
+      void enter() => i.afterText(() => sent.write('!'));
+      i
+        ..expectText()
+        ..expectText();
+      enter();
+      i
+        ..expectText()
+        ..updateEditingValue(value('l'));
+      expect(sent.toString(), 'l');
+      i.updateEditingValue(value('ls'));
+      expect(sent.toString(), 'ls!');
+      i.updateEditingValue(value('lsx'));
+      enter();
+      expect(sent.toString(), 'ls!x!');
+      // Huruf yang ditelan IME tidak menahan tombol selamanya.
+      i.expectText();
+      enter();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(sent.toString(), 'ls!x!!');
+    });
+
     testWidgets('IME desktop menahan teks sampai selesai', (_) async {
       final i = input(live: false);
       i.updateEditingValue(value('´', const TextRange(start: 64, end: 65)));
@@ -268,7 +293,7 @@ void main() {
       const Size(390, 844),
       hosts: [host('a', 'web')],
     );
-    final pane = Session(
+    final pane = SshSession(
       host('b', 'x'),
       (await tester.runAsync(
         () => Vault.create(File('${dir.path}/w.json'), 'p', kdf: fast),
