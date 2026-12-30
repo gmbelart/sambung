@@ -28,7 +28,9 @@ lalu ikuti [cara memasang](installer/README.md). Perubahan tiap versi ada di
 1. Naikkan `version` di `pubspec.yaml` dan tulis perubahannya di
    `CHANGELOG.md` dengan judul nomor versi yang sama.
 2. Setelah masuk ke `main`, buat tag `v` diikuti nomor versi, misalnya
-   `v1.0.0`, lalu push tag itu.
+   `v1.0.0`, lalu push tag itu. Installer Mac hanya dibuat di langkah ini,
+   tidak saat push ke `main`. Untuk mengujinya lebih awal, jalankan alur
+   Installer dari tab Actions.
 3. GitHub membuat installer, mengujinya, lalu menyiapkan rilis berstatus draf.
 4. Buat APK di komputer yang menyimpan kunci rilis, tambahkan ke draf itu
    dengan nama `Sambung-Android.apk`, lalu periksa dan terbitkan.
@@ -39,7 +41,7 @@ lalu ikuti [cara memasang](installer/README.md). Perubahan tiap versi ada di
 flutter pub get
 flutter test
 flutter build linux --release
-flutter build apk --release --split-per-abi
+flutter build apk --release --target-platform android-arm64
 ```
 
 APK rilis ditandatangani dengan kunci di `android/key.properties`, yang tidak
