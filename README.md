@@ -44,8 +44,9 @@ flutter build apk --release --split-per-abi
 APK rilis ditandatangani dengan kunci di `android/key.properties`, yang tidak
 ikut ke git. Tanpa berkas itu, kunci debug yang dipakai.
 
-Sinkronisasi membutuhkan GitHub App dengan Device Flow aktif dan izin
-Contents (read and write):
+Sinkronisasi memakai GitHub App [Sambung Terminal](https://github.com/apps/sambung-terminal).
+Untuk fork dengan GitHub App sendiri (Device Flow aktif, izin Contents read and
+write), ganti identitasnya saat build:
 
 ```bash
 flutter build linux --release \
