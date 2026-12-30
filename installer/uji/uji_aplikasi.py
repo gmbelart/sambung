@@ -108,6 +108,33 @@ def press(*keys, wait=1):
     time.sleep(wait)
 
 
+def open_hosts():
+    """Menekan Ctrl+Shift+H, atau Cmd+Shift+H di Mac.
+
+    Kiriman pyautogui tidak lengkap untuk kombinasi tombol: tanpa kode pindai
+    di Windows, dan tanpa tanda tombol pengubah di Mac.
+    """
+    if sys.platform == "win32":
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        keys = [0x11, 0x10, ord("H")]
+        for key, up in [(k, 0) for k in keys] + [(k, 2) for k in reversed(keys)]:
+            user32.keybd_event(key, user32.MapVirtualKeyW(key, 0), up, 0)
+            time.sleep(0.1)
+    elif sys.platform == "darwin":
+        import Quartz
+
+        flags = Quartz.kCGEventFlagMaskCommand | Quartz.kCGEventFlagMaskShift
+        for down in (True, False):
+            event = Quartz.CGEventCreateKeyboardEvent(None, 4, down)
+            Quartz.CGEventSetFlags(event, flags)
+            Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
+            time.sleep(0.1)
+    else:
+        pyautogui.hotkey("ctrl", "shift", "h")
+
+
 threading.Thread(target=lambda: asyncio.run(serve()), daemon=True).start()
 if not ready.wait(15):
     sys.exit("Server uji tidak bisa dijalankan.")
@@ -121,7 +148,7 @@ press("enter", wait=2)
 shot("2-terminal-lokal")
 local = proof.exists() and b"lokal" in proof.read_bytes().replace(b"\0", b"")
 print("terminal lokal:", "jalan" if local else "GAGAL", flush=True)
-pyautogui.hotkey("command" if sys.platform == "darwin" else "ctrl", "shift", "h")
+open_hosts()
 time.sleep(2)
 shot("3-brankas")
 write(MASTER)
