@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:dbus/dbus.dart';
 import 'package:flutter/services.dart';
 
+import 'strings.dart';
+
 /// Tempat satu rahasia di penyimpanan aman milik sistem.
 abstract class SecretStore {
   Future<bool> exists();
@@ -13,9 +15,11 @@ abstract class SecretStore {
   Future<void> write(String value);
   Future<void> clear();
 
-  /// Null bila sistem ini belum didukung.
-  static SecretStore? forPlatform() => Platform.isAndroid
-      ? AndroidSecretStore()
+  /// Null bila sistem ini belum didukung. [strings] dipakai di jendela sidik
+  /// jari milik sistem.
+  static SecretStore? forPlatform(Strings Function() strings) =>
+      Platform.isAndroid
+      ? AndroidSecretStore(strings)
       : Platform.isLinux
       ? KeyringSecretStore()
       : null;
@@ -32,11 +36,20 @@ class SecretUnavailable implements Exception {}
 
 /// Android Keystore, lihat DeviceKeyHandler.kt.
 class AndroidSecretStore implements SecretStore {
+  AndroidSecretStore(this._strings);
+
+  final Strings Function() _strings;
   static const _channel = MethodChannel('sambung/kunci');
 
-  Future<T?> _call<T>(String method, [Object? argument]) async {
+  Future<T?> _call<T>(String method, [String? value]) async {
+    final tr = _strings();
     try {
-      return await _channel.invokeMethod<T>(method, argument);
+      return await _channel.invokeMethod<T>(method, {
+        'value': value,
+        'title': tr.unlockSambung,
+        'subtitle': tr.fingerprintPrompt,
+        'cancel': tr.cancel,
+      });
     } on PlatformException catch (e) {
       throw switch (e.code) {
         'batal' => SecretCancelled(),
@@ -165,7 +178,7 @@ class KeyringSecretStore implements SecretStore {
       'CreateItem',
       [
         DBusDict.stringVariant({
-          '$_item.Label': const DBusString('Sambung: kunci brankas'),
+          '$_item.Label': const DBusString('Sambung: vault key'),
           '$_item.Attributes': _attributes,
         }),
         DBusStruct([

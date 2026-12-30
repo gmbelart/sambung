@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'prefs.dart';
 import 'quick_unlock.dart';
 import 'recovery_dialog.dart';
+import 'strings.dart';
 import 'terminal_page.dart';
 import 'theme.dart';
 import 'vault.dart';
@@ -15,25 +16,33 @@ class SettingsDialog extends StatelessWidget {
   final QuickUnlock? quick;
   final Vault? vault;
 
-  static final _shortcuts = [
-    ('Cari sesi, host, atau perintah', '${appKeys}K'),
-    ('Terminal lokal baru', '${appKeys}T'),
-    ('Daftar host', hostKeys),
-    ('Tutup sesi', '${appKeys}W'),
-    ('Pindah sesi', 'Ctrl+Tab'),
-    ('Ke sesi nomor 1 sampai 9', '${isMac ? 'Cmd' : 'Alt'}+1 ... 9'),
-    ('Salin dan tempel', '${appKeys}C / V'),
-    ('Ukuran huruf', '${isMac ? 'Cmd' : 'Ctrl'}+ +  /  -  /  0'),
+  static List<(String, String)> _shortcuts(Strings tr) => [
+    (tr.searchCommands, '${appKeys}K'),
+    (tr.newLocalTerminal, '${appKeys}T'),
+    (tr.hostList, hostKeys),
+    (tr.closeSession, '${appKeys}W'),
+    (tr.switchSession, 'Ctrl+Tab'),
+    (tr.goToSession, '${isMac ? 'Cmd' : 'Alt'}+1 ... 9'),
+    (tr.copyAndPaste, '${appKeys}C / V'),
+    (tr.fontSize, '${isMac ? 'Cmd' : 'Ctrl'}+ +  /  -  /  0'),
   ];
+
+  static String _colorName(String key, Strings tr) => switch (key) {
+    'Malam' => tr.colorNight,
+    'Hitam' => tr.colorBlack,
+    'Terang' => tr.colorLight,
+    _ => key,
+  };
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: prefs,
     builder: (context, _) {
+      final tr = context.tr;
       final text = Theme.of(context).textTheme;
       final t = terminalThemes[prefs.terminalTheme]!;
       return AlertDialog(
-        title: const Text('Pengaturan'),
+        title: Text(tr.settings),
         content: SizedBox(
           width: 440,
           child: SingleChildScrollView(
@@ -41,30 +50,47 @@ class SettingsDialog extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 12,
               children: [
-                Text('Aplikasi', style: text.titleSmall),
+                Text(tr.language, style: text.titleSmall),
+                SegmentedButton<Language>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final l in Language.values)
+                      ButtonSegment(value: l, label: Text(l.endonym)),
+                  ],
+                  selected: {prefs.language},
+                  onSelectionChanged: (v) => prefs.language = v.first,
+                ),
+                const SizedBox(height: 4),
+                Text(tr.appTheme, style: text.titleSmall),
                 SegmentedButton<ThemeMode>(
                   showSelectedIcon: false,
-                  segments: const [
+                  segments: [
                     ButtonSegment(
                       value: ThemeMode.system,
-                      label: Text('Ikut sistem'),
+                      label: Text(tr.themeSystem),
                     ),
-                    ButtonSegment(value: ThemeMode.dark, label: Text('Gelap')),
+                    ButtonSegment(
+                      value: ThemeMode.dark,
+                      label: Text(tr.themeDark),
+                    ),
                     ButtonSegment(
                       value: ThemeMode.light,
-                      label: Text('Terang'),
+                      label: Text(tr.themeLight),
                     ),
                   ],
                   selected: {prefs.themeMode},
                   onSelectionChanged: (v) => prefs.themeMode = v.first,
                 ),
                 const SizedBox(height: 4),
-                Text('Warna terminal', style: text.titleSmall),
+                Text(tr.terminalColors, style: text.titleSmall),
                 SegmentedButton<String>(
                   showSelectedIcon: false,
                   segments: [
                     for (final name in terminalThemes.keys)
-                      ButtonSegment(value: name, label: Text(name)),
+                      ButtonSegment(
+                        value: name,
+                        label: Text(_colorName(name, tr)),
+                      ),
                   ],
                   selected: {prefs.terminalTheme},
                   onSelectionChanged: (v) => prefs.terminalTheme = v.first,
@@ -72,17 +98,15 @@ class SettingsDialog extends StatelessWidget {
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    Expanded(
-                      child: Text('Ukuran huruf', style: text.titleSmall),
-                    ),
+                    Expanded(child: Text(tr.fontSize, style: text.titleSmall)),
                     IconButton(
-                      tooltip: 'Kecilkan huruf',
+                      tooltip: tr.smallerFont,
                       icon: const Icon(Icons.remove),
                       onPressed: () => prefs.fontSize -= 1,
                     ),
                     Text(prefs.fontSize.toStringAsFixed(0)),
                     IconButton(
-                      tooltip: 'Besarkan huruf',
+                      tooltip: tr.largerFont,
                       icon: const Icon(Icons.add),
                       onPressed: () => prefs.fontSize += 1,
                     ),
@@ -126,14 +150,11 @@ class SettingsDialog extends StatelessWidget {
                   _QuickUnlockSwitch(quick!, vault!),
                 if (vault != null) RecoveryTile(vault!),
                 if (isTouch)
-                  const Text(
-                    'Di terminal, cubit dengan dua jari untuk mengubah ukuran '
-                    'huruf. Tekan lama untuk memilih teks.',
-                  )
+                  Text(tr.touchHint)
                 else ...[
                   const SizedBox(height: 4),
-                  Text('Pintasan keyboard', style: text.titleSmall),
-                  for (final (what, keys) in _shortcuts)
+                  Text(tr.keyboardShortcuts, style: text.titleSmall),
+                  for (final (what, keys) in _shortcuts(tr))
                     Row(
                       spacing: 12,
                       children: [
@@ -155,7 +176,7 @@ class SettingsDialog extends StatelessWidget {
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Selesai'),
+            child: Text(tr.done),
           ),
         ],
       );
@@ -175,7 +196,7 @@ class _QuickUnlockSwitch extends StatefulWidget {
 
 class _QuickUnlockSwitchState extends State<_QuickUnlockSwitch> {
   bool _busy = false;
-  String? _error;
+  Message? _error;
 
   Future<void> _set(bool on) async {
     setState(() {
@@ -195,9 +216,9 @@ class _QuickUnlockSwitchState extends State<_QuickUnlockSwitch> {
   @override
   Widget build(BuildContext context) => SwitchListTile(
     contentPadding: EdgeInsets.zero,
-    title: Text(widget.quick.label),
+    title: Text(widget.quick.label(context.tr)),
     subtitle: Text(
-      _error ?? widget.quick.explanation,
+      (_error ?? widget.quick.explanation)(context.tr),
       style: _error == null
           ? null
           : TextStyle(color: Theme.of(context).colorScheme.error),

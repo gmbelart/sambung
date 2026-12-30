@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'strings.dart';
 import 'theme.dart';
 import 'vault.dart';
 
@@ -18,7 +19,7 @@ class SaveRecoveryDialog extends StatefulWidget {
 class _SaveRecoveryDialogState extends State<SaveRecoveryDialog> {
   final _code = newRecoveryCode();
   bool _saved = false, _busy = false, _copied = false;
-  String? _error;
+  Message? _error;
 
   Future<void> _confirm() async {
     setState(() => _busy = true);
@@ -29,7 +30,7 @@ class _SaveRecoveryDialogState extends State<SaveRecoveryDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = 'Gagal menyimpan: $e';
+        _error = (tr) => tr.saveFailed(explain(e, tr));
       });
     }
   }
@@ -37,9 +38,10 @@ class _SaveRecoveryDialogState extends State<SaveRecoveryDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tr = context.tr;
     final half = _code.length ~/ 2;
     return AlertDialog(
-      title: const Text('Simpan recovery key'),
+      title: Text(tr.saveRecoveryKey),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -48,11 +50,7 @@ class _SaveRecoveryDialogState extends State<SaveRecoveryDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 16,
             children: [
-              const Text(
-                'Kode ini membuka brankasmu kalau master password lupa. '
-                'Catat di kertas atau password manager, jangan hanya di '
-                'perangkat ini.',
-              ),
+              Text(tr.recoveryIntro),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -76,28 +74,27 @@ class _SaveRecoveryDialogState extends State<SaveRecoveryDialog> {
               Align(
                 child: TextButton.icon(
                   icon: Icon(_copied ? Icons.check : Icons.copy),
-                  label: Text(_copied ? 'Tersalin' : 'Salin kode'),
+                  label: Text(_copied ? tr.copied : tr.copyCode),
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: _code));
                     setState(() => _copied = true);
                   },
                 ),
               ),
-              if (widget.vault.hasRecovery)
-                const Text('Kode yang lama akan diganti dengan kode ini.'),
-              const Text(
-                'Siapa pun yang punya kode ini dan salinan brankasmu bisa '
-                'membukanya, jadi jangan dibagikan.',
-              ),
+              if (widget.vault.hasRecovery) Text(tr.recoveryReplaces),
+              Text(tr.recoveryWarning),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('Sudah kusimpan'),
+                title: Text(tr.iSavedIt),
                 value: _saved,
                 onChanged: _busy ? null : (v) => setState(() => _saved = v!),
               ),
               if (_error != null)
-                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+                Text(
+                  _error!(tr),
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
             ],
           ),
         ),
@@ -105,11 +102,11 @@ class _SaveRecoveryDialogState extends State<SaveRecoveryDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Nanti saja'),
+          child: Text(tr.notNow),
         ),
         FilledButton(
           onPressed: _saved && !_busy ? _confirm : null,
-          child: const Text('Aktifkan'),
+          child: Text(tr.activate),
         ),
       ],
     );
@@ -132,7 +129,7 @@ class _RecoverDialogState extends State<RecoverDialog> {
   final _repeat = TextEditingController();
   late final bool _available = OpenedVault.hasRecovery(widget.text);
   bool _busy = false;
-  String? _error;
+  Message? _error;
 
   @override
   void dispose() {
@@ -145,10 +142,10 @@ class _RecoverDialogState extends State<RecoverDialog> {
   Future<void> _submit() async {
     if (_busy) return;
     if (_password.text.length < 10) {
-      return setState(() => _error = 'Master password minimal 10 karakter');
+      return setState(() => _error = (tr) => tr.masterPasswordMin10);
     }
     if (_password.text != _repeat.text) {
-      return setState(() => _error = 'Master password tidak sama');
+      return setState(() => _error = (tr) => tr.passwordsDiffer);
     }
     setState(() {
       _busy = true;
@@ -160,16 +157,16 @@ class _RecoverDialogState extends State<RecoverDialog> {
       if (mounted) Navigator.pop(context, fresh);
       return;
     } on WrongPassword {
-      _error = 'Recovery key salah. Periksa lagi tiap kelompoknya.';
+      _error = (tr) => tr.wrongRecoveryKey;
     } catch (e) {
-      _error = 'Brankas tidak bisa dibaca: $e';
+      _error = (tr) => tr.readFailed(explain(e, tr));
     }
     if (mounted) setState(() => _busy = false);
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Lupa master password'),
+    title: Text(context.tr.recoverTitle),
     content: SizedBox(
       width: 420,
       child: SingleChildScrollView(
@@ -179,10 +176,7 @@ class _RecoverDialogState extends State<RecoverDialog> {
           spacing: 12,
           children: _available
               ? [
-                  const Text(
-                    'Masukkan recovery key yang pernah kamu simpan, lalu buat '
-                    'master password baru.',
-                  ),
+                  Text(context.tr.recoverIntro),
                   TextField(
                     controller: _code,
                     autofocus: true,
@@ -192,53 +186,47 @@ class _RecoverDialogState extends State<RecoverDialog> {
                     maxLines: 2,
                     textCapitalization: TextCapitalization.characters,
                     style: const TextStyle(fontFamily: 'monospace'),
-                    decoration: const InputDecoration(
-                      labelText: 'Recovery key',
+                    decoration: InputDecoration(
+                      labelText: context.tr.recoveryKey,
                     ),
                   ),
                   TextField(
                     controller: _password,
                     obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Master password baru',
-                      helperText: 'Minimal 10 karakter',
+                    decoration: InputDecoration(
+                      labelText: context.tr.newMasterPassword,
+                      helperText: context.tr.min10,
                     ),
                   ),
                   TextField(
                     controller: _repeat,
                     obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Ulangi master password baru',
+                    decoration: InputDecoration(
+                      labelText: context.tr.repeatNewMasterPassword,
                     ),
                     onSubmitted: (_) => _submit(),
                   ),
                   if (_error != null)
                     Text(
-                      _error!,
+                      _error!(context.tr),
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.error,
                       ),
                     ),
                 ]
-              : const [
-                  Text(
-                    'Brankas ini belum punya recovery key. Kalau ada perangkat '
-                    'lain yang masih bisa membukanya, buat recovery key di '
-                    'sana lewat Pengaturan.',
-                  ),
-                ],
+              : [Text(context.tr.noRecoveryKey)],
         ),
       ),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(_available ? 'Batal' : 'Mengerti'),
+        child: Text(_available ? context.tr.cancel : context.tr.gotIt),
       ),
       if (_available)
         FilledButton(
           onPressed: _busy ? null : _submit,
-          child: Text(_busy ? 'Memproses...' : 'Pulihkan'),
+          child: Text(_busy ? context.tr.processing : context.tr.restore),
         ),
     ],
   );
@@ -255,12 +243,11 @@ class RecoveryTile extends StatelessWidget {
     listenable: vault,
     builder: (context, _) => ListTile(
       contentPadding: EdgeInsets.zero,
-      title: const Text('Recovery key'),
+      title: Text(context.tr.recoveryKey),
       subtitle: Text(
         vault.hasRecovery
-            ? 'Aktif. Dipakai kalau master password lupa.'
-            : 'Belum ada. Tanpa ini, master password yang lupa tidak bisa '
-                  'dipulihkan.',
+            ? context.tr.recoveryActive
+            : context.tr.recoveryMissing,
       ),
       trailing: OutlinedButton(
         onPressed: () => showDialog<void>(
@@ -268,7 +255,7 @@ class RecoveryTile extends StatelessWidget {
           barrierDismissible: false,
           builder: (_) => SaveRecoveryDialog(vault),
         ),
-        child: Text(vault.hasRecovery ? 'Ganti' : 'Buat'),
+        child: Text(vault.hasRecovery ? context.tr.replace : context.tr.create),
       ),
     ),
   );

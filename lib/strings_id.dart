@@ -1,0 +1,543 @@
+import 'strings.dart';
+
+class StringsId extends Strings {
+  const StringsId();
+
+  // Umum.
+  @override
+  String get cancel => 'Batal';
+  @override
+  String get save => 'Simpan';
+  @override
+  String get close => 'Tutup';
+  @override
+  String get delete => 'Hapus';
+  @override
+  String get copy => 'Salin';
+  @override
+  String get paste => 'Tempel';
+  @override
+  String get done => 'Selesai';
+  @override
+  String get gotIt => 'Mengerti';
+  @override
+  String get notNow => 'Nanti saja';
+  @override
+  String get continueNext => 'Lanjut';
+  @override
+  String get processing => 'Memproses...';
+  @override
+  String get show => 'Tampilkan';
+  @override
+  String get hide => 'Sembunyikan';
+  @override
+  String get settings => 'Pengaturan';
+  @override
+  String saveFailed(String why) => 'Gagal menyimpan: $why';
+  @override
+  String get nothingMatches => 'Tidak ada yang cocok';
+
+  // Password dan brankas.
+  @override
+  String get password => 'Password';
+  @override
+  String get masterPassword => 'Master password';
+  @override
+  String get repeatMasterPassword => 'Ulangi master password';
+  @override
+  String get newMasterPassword => 'Master password baru';
+  @override
+  String get repeatNewMasterPassword => 'Ulangi master password baru';
+  @override
+  String get min10 => 'Minimal 10 karakter';
+  @override
+  String get masterPasswordMin10 => 'Master password minimal 10 karakter';
+  @override
+  String get passwordsDiffer => 'Password tidak sama';
+  @override
+  String get wrongMasterPassword => 'Master password salah';
+  @override
+  String get forgotMasterPassword => 'Lupa master password?';
+  @override
+  String get unlock => 'Buka';
+  @override
+  String get unlockVault => 'Buka brankas';
+  @override
+  String get createVault => 'Buat brankas';
+  @override
+  String get lockVault => 'Kunci brankas';
+  @override
+  String get lockVaultHint => 'Kunci brankas (memutus semua sesi SSH)';
+  @override
+  String get welcome => 'Selamat datang di Sambung';
+  @override
+  String get unlockSambung => 'Buka Sambung';
+  @override
+  String get createIntro =>
+      'Buat satu master password untuk mengamankan semua host dan key.';
+  @override
+  String get githubEmpty =>
+      'GitHub tersambung, tapi belum ada brankas di sana.';
+  @override
+  String get fromGitHub => 'Sudah punya brankas? Ambil dari GitHub';
+  @override
+  String openFailed(String why) => 'Brankas tidak bisa dibuka: $why';
+  @override
+  String readFailed(String why) => 'Brankas tidak bisa dibaca: $why';
+  @override
+  String restoreFailed(String why) => 'Brankas gagal dipulihkan: $why';
+  @override
+  String vaultSaveFailed(String why) => 'Brankas gagal disimpan: $why';
+  @override
+  String get badVaultSettings => 'Parameter brankas tidak wajar';
+  @override
+  String get unknownVaultVersion => 'Versi brankas tidak dikenal';
+  @override
+  String get lockAndDisconnect => 'Kunci dan putuskan?';
+  @override
+  String lockWarning(int n) =>
+      '$n sesi SSH yang masih tersambung akan diputus.';
+  @override
+  String get lock => 'Kunci';
+
+  // Buka cepat.
+  @override
+  String get quickPhone => 'Buka dengan sidik jari atau PIN HP';
+  @override
+  String get quickComputer => 'Ingat di komputer ini';
+  @override
+  String get quickPhoneHint =>
+      'Master password tidak perlu diketik lagi di HP ini.';
+  @override
+  String get quickComputerHint =>
+      'Siapa pun yang memakai akun komputermu bisa membuka Sambung.';
+  @override
+  String get useFingerprint => 'Pakai sidik jari atau PIN';
+  @override
+  String get fingerprintPrompt => 'Pakai sidik jari atau kunci layar';
+  @override
+  String get quickStale =>
+      'Kunci di perangkat ini sudah tidak berlaku. Masukkan master password sekali lagi.';
+  @override
+  String quickFailed(String why) => '$why Masukkan master password.';
+  @override
+  String get quickOffTitle => 'Master password tetap diperlukan';
+  @override
+  String quickOff(String why) =>
+      '$why Kamu bisa menyalakannya lagi di Pengaturan.';
+  @override
+  String get secureStorageBroken =>
+      'Penyimpanan aman di HP ini tidak bisa dipakai.';
+  @override
+  String get needScreenLock =>
+      'Aktifkan dulu kunci layar atau sidik jari di pengaturan HP.';
+  @override
+  String get keyringUnavailable =>
+      'Keyring komputer ini terkunci atau tidak tersedia.';
+
+  // Recovery key.
+  @override
+  String get recoveryKey => 'Recovery key';
+  @override
+  String get saveRecoveryKey => 'Simpan recovery key';
+  @override
+  String get recoveryIntro =>
+      'Kode ini membuka brankasmu kalau master password lupa. Catat di kertas atau password manager, jangan hanya di perangkat ini.';
+  @override
+  String get copyCode => 'Salin kode';
+  @override
+  String get copied => 'Tersalin';
+  @override
+  String get recoveryReplaces => 'Kode yang lama akan diganti dengan kode ini.';
+  @override
+  String get recoveryWarning =>
+      'Siapa pun yang punya kode ini dan salinan brankasmu bisa membukanya, jadi jangan dibagikan.';
+  @override
+  String get iSavedIt => 'Sudah kusimpan';
+  @override
+  String get activate => 'Aktifkan';
+  @override
+  String get wrongRecoveryKey =>
+      'Recovery key salah. Periksa lagi tiap kelompoknya.';
+  @override
+  String get recoverTitle => 'Lupa master password';
+  @override
+  String get recoverIntro =>
+      'Masukkan recovery key yang pernah kamu simpan, lalu buat master password baru.';
+  @override
+  String get noRecoveryKey =>
+      'Brankas ini belum punya recovery key. Kalau ada perangkat lain yang masih bisa membukanya, buat recovery key di sana lewat Pengaturan.';
+  @override
+  String get restore => 'Pulihkan';
+  @override
+  String get recoveryActive => 'Aktif. Dipakai kalau master password lupa.';
+  @override
+  String get recoveryMissing =>
+      'Belum ada. Tanpa ini, master password yang lupa tidak bisa dipulihkan.';
+  @override
+  String get replace => 'Ganti';
+  @override
+  String get create => 'Buat';
+
+  // Sinkronisasi.
+  @override
+  String get githubSync => 'Sinkronisasi GitHub';
+  @override
+  String get githubDenied => 'Login GitHub ditolak. Coba lagi.';
+  @override
+  String githubVaultUnreadable(String why) =>
+      'Brankas di GitHub tidak bisa dibaca: $why';
+  @override
+  String get githubUnreachable =>
+      'Tidak bisa menghubungi GitHub. Periksa internetmu.';
+  @override
+  String get repoNotReady =>
+      'Repo belum bisa diakses. Pastikan kedua langkah selesai.';
+  @override
+  String browserFailed(String url) =>
+      'Browser tidak terbuka. Buka manual: $url';
+  @override
+  String get syncIntro =>
+      'Host dan key disimpan di repo GitHub private milikmu. Isinya dienkripsi di perangkat ini dulu, jadi GitHub tidak bisa membacanya.';
+  @override
+  String get enterCode => 'Masukkan kode ini di halaman GitHub:';
+  @override
+  String get waitingGitHub => 'Menunggu persetujuan di GitHub...';
+  @override
+  String get repoIntro =>
+      'Sambung hanya akan punya akses ke satu repo. Ini cukup dilakukan sekali.';
+  @override
+  String createRepo(String repo) => 'Buat repo $repo';
+  @override
+  String get createRepoHint =>
+      'Nama sudah terisi. Pastikan Private, lalu klik Create. Lewati bila repo sudah ada.';
+  @override
+  String get grantRepo => 'Beri akses ke repo itu';
+  @override
+  String grantRepoHint(String repo) =>
+      'Pilih "Only select repositories", lalu pilih $repo.';
+  @override
+  String get vaultFound => 'Brankasmu ditemukan. Masukkan master password-nya.';
+  @override
+  String get vaultMerge =>
+      'Sudah ada brankas di GitHub. Masukkan master password brankas itu untuk menggabungkannya. Setelah ini, perangkat ini memakai master password yang sama.';
+  @override
+  String get signInGitHub => 'Login dengan GitHub';
+  @override
+  String get openGitHub => 'Buka GitHub';
+  @override
+  String get syncOff => 'Sinkronisasi belum aktif';
+  @override
+  String get syncing => 'Menyinkronkan...';
+  @override
+  String get synced => 'Tersinkron';
+  @override
+  String get syncOffline =>
+      'Sedang offline. Perubahan dikirim setelah tersambung lagi.';
+  @override
+  String get syncLoginExpired =>
+      'Login GitHub sudah tidak berlaku. Sambungkan ulang.';
+  @override
+  String syncFailed(String why) => 'Sinkronisasi gagal: $why';
+  @override
+  String repoName(String repo) => 'Repo: $repo';
+  @override
+  String get disconnect => 'Putuskan';
+  @override
+  String get signInAgain => 'Login ulang';
+  @override
+  String get syncNow => 'Sinkronkan sekarang';
+  @override
+  String repoPublic(String repo) =>
+      'Repo $repo bersifat publik. Ubah menjadi private dulu.';
+  @override
+  String get repoGone => 'Repo brankas tidak ditemukan atau aksesnya dicabut';
+  @override
+  String get codeExpired => 'Kode sudah kedaluwarsa. Coba lagi.';
+  @override
+  String get loginCancelled => 'Login dibatalkan di GitHub.';
+  @override
+  String loginFailed(String why) => 'Login GitHub gagal: $why';
+  @override
+  String githubStatus(int status) => 'GitHub menjawab status $status';
+  @override
+  String githubError(int status, String? why) =>
+      'GitHub menjawab $status: ${why ?? 'tanpa keterangan'}';
+  @override
+  String get otherVaultKey =>
+      'Brankas di GitHub memakai kunci lain. Putuskan lalu sambungkan ulang untuk menggabungkannya.';
+  @override
+  String get githubBusy =>
+      'Perangkat lain terus mengubah brankas di GitHub. Coba lagi sebentar lagi.';
+
+  // Daftar host.
+  @override
+  String get hosts => 'Host';
+  @override
+  String get hostList => 'Daftar host';
+  @override
+  String get newHost => 'Host baru';
+  @override
+  String get searchHostsShort => 'Cari atau user@alamat';
+  @override
+  String get searchHosts => 'Cari host, atau ketik user@alamat lalu Enter';
+  @override
+  String get clearSearch => 'Hapus pencarian';
+  @override
+  String get all => 'Semua';
+  @override
+  String get noHosts => 'Belum ada host';
+  @override
+  String get noHostsHint =>
+      'Simpan server sekali, setelah itu cukup satu ketukan untuk terhubung.';
+  @override
+  String get addFirstHost => 'Tambah host pertama';
+  @override
+  String get noMatchHint =>
+      'Untuk langsung terhubung, ketik lengkap seperti root@10.0.0.5';
+  @override
+  String get others => 'Lainnya';
+  @override
+  String get pinned => 'Disematkan';
+  @override
+  String get recent => 'Terakhir dipakai';
+  @override
+  String connectTo(String address) => 'Sambungkan ke $address';
+  @override
+  String connectAs(String user, int port) => 'Sebagai $user, port $port';
+  @override
+  String userAndPort(String user, int port) => '$user, port $port';
+  @override
+  String get openNewSession => 'Buka sesi baru';
+  @override
+  String get pin => 'Sematkan';
+  @override
+  String get unpin => 'Lepas sematan';
+  @override
+  String get edit => 'Ubah';
+  @override
+  String get duplicate => 'Duplikat';
+  @override
+  String openSessions(int n) => '$n sesi terbuka';
+  @override
+  String menuOf(String name) => 'Menu $name';
+  @override
+  String copyOf(String name) => '$name (salinan)';
+  @override
+  String deleteHost(String name) => 'Hapus $name?';
+  @override
+  String deleteHostBody(String target) =>
+      '$target dan password atau key-nya akan dihapus dari brankas.';
+
+  // Formulir host.
+  @override
+  String get editHost => 'Ubah host';
+  @override
+  String get required => 'Wajib diisi';
+  @override
+  String get keyNeedsPassphrase => 'Key ini butuh passphrase';
+  @override
+  String get badPrivateKey => 'Bukan private key yang dikenali';
+  @override
+  String get address => 'Alamat atau IP';
+  @override
+  String get addressHint => '10.0.0.5 atau root@10.0.0.5:22';
+  @override
+  String get username => 'Username';
+  @override
+  String get port => 'Port';
+  @override
+  String get portRange => '1 sampai 65535';
+  @override
+  String get signInMethod => 'Cara masuk';
+  @override
+  String get privateKey => 'Private key';
+  @override
+  String get privateKeyHint => 'Tempel isi file, misalnya id_ed25519';
+  @override
+  String get passphrase => 'Passphrase key (bila ada)';
+  @override
+  String get passwordHint =>
+      'Kosongkan bila ingin ditanya setiap kali terhubung.';
+  @override
+  String get inTheList => 'Tampilan di daftar';
+  @override
+  String get nameOptional => 'Nama (opsional)';
+  @override
+  String get nameHint => 'Misalnya Server produksi';
+  @override
+  String get groupOptional => 'Grup (opsional)';
+  @override
+  String get groupHint => 'Misalnya Kantor';
+  @override
+  String get serverFingerprint => 'Sidik jari server';
+  @override
+  String get saveAndConnect => 'Simpan & sambungkan';
+
+  // Sesi dan tab.
+  @override
+  String get localTerminal => 'Terminal lokal';
+  @override
+  String get newLocalTerminal => 'Terminal lokal baru';
+  @override
+  String get newConnection => 'Sambungan baru';
+  @override
+  String get searchAnything => 'Cari apa saja';
+  @override
+  String get searchCommands => 'Cari sesi, host, atau perintah';
+  @override
+  String get sessionOpen => 'Sesi terbuka';
+  @override
+  String closeNamed(String name) => 'Tutup $name';
+  @override
+  String get closeSession => 'Tutup sesi';
+  @override
+  String get sessionMenu => 'Menu sesi';
+  @override
+  String get duplicateSession => 'Duplikat sesi';
+  @override
+  String get saveHost => 'Simpan host';
+  @override
+  String get backToTerminal => 'Kembali ke terminal';
+  @override
+  String get offerSaveHost => 'Simpan host ini untuk nanti?';
+  @override
+  String get dismiss => 'Tidak perlu';
+  @override
+  String get trustTitle => 'Percaya server ini?';
+  @override
+  String trustBody(String address, String key) =>
+      'Pertama kali terhubung ke $address.\n\n$key\n\nCocokkan dengan sidik jari di server bila bisa.';
+  @override
+  String get trust => 'Percaya';
+  @override
+  String signInTo(String name) => 'Masuk ke $name';
+  @override
+  String get signIn => 'Masuk';
+
+  // Keadaan sesi.
+  @override
+  String get connecting => 'Menghubungkan';
+  @override
+  String get connectingWait => 'Menghubungkan...';
+  @override
+  String get connected => 'Tersambung';
+  @override
+  String get ended => 'Selesai';
+  @override
+  String get failed => 'Gagal';
+  @override
+  String get opening => 'Dibuka';
+  @override
+  String get running => 'Berjalan';
+  @override
+  String get connectAgain => 'Sambung lagi';
+  @override
+  String get openAgain => 'Buka lagi';
+  @override
+  String get tryAgain => 'Coba lagi';
+  @override
+  String get setUpHost => 'Atur host';
+  @override
+  String get technicalDetails => 'Detail teknis';
+  @override
+  String get selectAll => 'Pilih semua';
+  @override
+  String get clearSelection => 'Batal pilih';
+  @override
+  String get connectionLost => 'Koneksi terputus.';
+  @override
+  String get sessionEnded => 'Sesi selesai.';
+  @override
+  String get terminalEnded => 'Terminal selesai.';
+  @override
+  String get shellStopped => 'Shell langsung berhenti.';
+  @override
+  String shellFailed(String path) => 'Shell $path tidak bisa dijalankan.';
+
+  // Penjelasan kegagalan koneksi.
+  @override
+  String get hostKeyChanged =>
+      'Identitas server ini berubah. Bisa jadi ada yang menyadap koneksi. Jika server memang dipasang ulang, buka Ubah host lalu hapus sidik jarinya.';
+  @override
+  String hostKeyDetail(String saved, String received) =>
+      'Tersimpan: $saved\nDiterima: $received';
+  @override
+  String get loginRejected =>
+      'Login ditolak. Periksa username, password, atau private key.';
+  @override
+  String get notTrusted => 'Server ini tidak dipercaya.';
+  @override
+  String get keyUnreadable =>
+      'Private key tidak bisa dibuka. Periksa key dan passphrase-nya.';
+  @override
+  String get serverSilent =>
+      'Server tidak menjawab. Pastikan server menyala dan jaringan atau VPN sudah benar.';
+  @override
+  String connectionRefused(int port) =>
+      'Server menolak koneksi di port $port. Pastikan SSH aktif dan port-nya benar.';
+  @override
+  String addressNotFound(String address) =>
+      'Alamat $address tidak ditemukan. Periksa penulisannya.';
+  @override
+  String get serverUnreachable => 'Server tidak terjangkau dari jaringan ini.';
+  @override
+  String get connectionFailed => 'Koneksi ke server gagal.';
+  @override
+  String get connectionCut => 'Koneksi terputus sebelum terminal siap.';
+
+  // Pengaturan.
+  @override
+  String get language => 'Bahasa';
+  @override
+  String get appTheme => 'Tema aplikasi';
+  @override
+  String get themeSystem => 'Ikut sistem';
+  @override
+  String get themeDark => 'Gelap';
+  @override
+  String get themeLight => 'Terang';
+  @override
+  String get terminalColors => 'Warna terminal';
+  @override
+  String get colorNight => 'Malam';
+  @override
+  String get colorBlack => 'Hitam';
+  @override
+  String get colorLight => 'Terang';
+  @override
+  String get fontSize => 'Ukuran huruf';
+  @override
+  String get smallerFont => 'Kecilkan huruf';
+  @override
+  String get largerFont => 'Besarkan huruf';
+  @override
+  String get touchHint =>
+      'Di terminal, cubit dengan dua jari untuk mengubah ukuran huruf. Tekan lama untuk memilih teks.';
+  @override
+  String get keyboardShortcuts => 'Pintasan keyboard';
+  @override
+  String get switchSession => 'Pindah sesi';
+  @override
+  String get goToSession => 'Ke sesi nomor 1 sampai 9';
+  @override
+  String get copyAndPaste => 'Salin dan tempel';
+
+  // Baris tombol di layar sentuh, dibaca pembaca layar.
+  @override
+  String get interrupt => 'Hentikan perintah, Ctrl C';
+  @override
+  String get arrowUp => 'Panah atas';
+  @override
+  String get arrowDown => 'Panah bawah';
+  @override
+  String get arrowLeft => 'Panah kiri';
+  @override
+  String get arrowRight => 'Panah kanan';
+  @override
+  String get closeKeyboard => 'Tutup keyboard';
+  @override
+  String get openKeyboard => 'Buka keyboard';
+  @override
+  String keyLocked(String name) => '$name, terkunci';
+}

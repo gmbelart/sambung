@@ -1,24 +1,26 @@
-## Cara memasang
+## How to install
 
-| Sistem | File | Syarat |
+| System | File | Requires |
 | --- | --- | --- |
-| Ubuntu | `Sambung-Ubuntu.deb` | Ubuntu 22.04 atau lebih baru, 64-bit Intel/AMD |
-| Windows | `Sambung-Windows.exe` | Windows 10 atau 11, 64-bit |
-| Mac | `Sambung-Mac.dmg` | macOS 12 atau lebih baru, Apple Silicon atau Intel |
+| Ubuntu | `Sambung-Ubuntu.deb` | Ubuntu 22.04 or later, 64-bit Intel/AMD |
+| Windows | `Sambung-Windows.exe` | Windows 10 or 11, 64-bit |
+| Mac | `Sambung-Mac.dmg` | macOS 12 or later, Apple silicon or Intel |
+| Android | `Sambung-Android.apk` | 64-bit ARM phone or tablet |
 
-**Ubuntu.** Buka file `.deb` dengan App Center, atau jalankan
-`sudo apt install ./Sambung-Ubuntu.deb` di folder unduhan. Setelah itu
-Sambung ada di menu aplikasi.
+**Ubuntu.** Run `sudo apt install ./Sambung-Ubuntu.deb` in your downloads
+folder. Sambung then appears in the applications menu.
 
-**Windows.** Buka file `.exe` lalu ikuti petunjuknya, tanpa perlu hak admin.
-Installer ini belum ditandatangani secara digital, jadi Windows bisa
-menampilkan "Windows protected your PC". Pilih **More info**, lalu
-**Run anyway**.
+**Windows.** Open the `.exe` file and follow the steps. No administrator rights
+are needed. The installer is not digitally signed yet, so Windows may show
+"Windows protected your PC". Choose **More info**, then **Run anyway**.
 
-**Mac.** Buka file `.dmg`, lalu seret Sambung ke folder Applications. Aplikasi
-ini belum disahkan Apple, jadi saat pertama dibuka Mac akan menolaknya. Buka
-**System Settings > Privacy & Security**, gulir ke bawah, lalu pilih
-**Open Anyway**. Ini cukup sekali.
+**Mac.** Open the `.dmg` file and drag Sambung to the Applications folder. The
+app is not notarized by Apple yet, so your Mac will block it the first time you
+open it. Go to **System Settings > Privacy & Security**, scroll down and choose
+**Open Anyway**. You only need to do this once.
 
-Memasang versi baru cukup dengan menjalankan installer versi baru. Brankas
-tetap ada, juga setelah aplikasi dicopot.
+**Android.** Open the `.apk` file and allow installs from your browser or file
+manager when asked.
+
+To update, install the new version over the old one. Your vault is kept, even
+if you uninstall the app on Ubuntu, Windows or Mac.

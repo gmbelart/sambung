@@ -42,6 +42,8 @@ dependencies:
   url_launcher: ^6.3.3
   dbus: ^0.8.1
   flutter_pty2: ^4.0.0
+  flutter_localizations:
+    sdk: flutter
 
 dev_dependencies:
   flutter_test:

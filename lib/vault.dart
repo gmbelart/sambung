@@ -7,6 +7,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 
 import 'github.dart';
+import 'strings.dart';
 
 /// Satu server. [updatedAt] dan [deleted] disiapkan untuk sinkronisasi:
 /// data dua perangkat digabung per host.
@@ -216,7 +217,7 @@ class OpenedVault {
     final int memory = wrap['memory'], iterations = wrap['iterations'];
     // File bisa datang dari sinkronisasi, jadi batasi beban KDF.
     if (memory < 8 || memory > 262144 || iterations < 1 || iterations > 10) {
-      throw const FormatException('Parameter brankas tidak wajar');
+      throw AppException((tr) => tr.badVaultSettings);
     }
     final key = await _derive(
       password,
@@ -280,7 +281,7 @@ class OpenedVault {
 Map<String, dynamic> _parse(String text) {
   final json = jsonDecode(text) as Map<String, dynamic>;
   if (json['version'] != 1) {
-    throw const FormatException('Versi brankas tidak dikenal');
+    throw AppException((tr) => tr.unknownVaultVersion);
   }
   return json;
 }

@@ -78,18 +78,18 @@ void main() {
       await v.setRecovery(code);
     });
     await show(t, unlockPage());
-    await t.tap(find.text('Lupa master password?'));
+    await t.tap(find.text('Forgot your master password?'));
     await until(t, () => field('Recovery key').evaluate().isNotEmpty);
     await t.enterText(field('Recovery key'), 'AAAA-BBBB');
-    await t.enterText(field('Master password baru'), 'password-baru');
-    await t.enterText(field('Ulangi master password baru'), 'password-baru');
-    await t.tap(find.text('Pulihkan'));
+    await t.enterText(field('New master password'), 'password-baru');
+    await t.enterText(field('Repeat new master password'), 'password-baru');
+    await t.tap(find.text('Restore'));
     await until(
       t,
-      () => find.textContaining('Recovery key salah').evaluate().isNotEmpty,
+      () => find.textContaining('Wrong recovery key').evaluate().isNotEmpty,
     );
     await t.enterText(field('Recovery key'), code);
-    await t.tap(find.text('Pulihkan'));
+    await t.tap(find.text('Restore'));
     await until(t, () => opened != null);
     expect(opened!.hosts.single.label, 'A');
     await t.runAsync(() => Vault.unlock(file, 'password-baru'));
@@ -98,10 +98,10 @@ void main() {
   testWidgets('tanpa recovery key ada penjelasannya', (t) async {
     await t.runAsync(() => Vault.create(file, 'password-lama', kdf: fast));
     await show(t, unlockPage());
-    await t.tap(find.text('Lupa master password?'));
+    await t.tap(find.text('Forgot your master password?'));
     await until(
       t,
-      () => find.textContaining('belum punya').evaluate().isNotEmpty,
+      () => find.textContaining('has no recovery key').evaluate().isNotEmpty,
     );
   });
 
@@ -121,15 +121,15 @@ void main() {
       await t.pump(const Duration(milliseconds: 300));
     }
 
-    await open('Buat');
-    await t.tap(find.text('Aktifkan'));
+    await open('Create');
+    await t.tap(find.text('Activate'));
     await t.pump();
     expect(vault.hasRecovery, isFalse);
-    await t.tap(find.text('Nanti saja'));
+    await t.tap(find.text('Not now'));
     await t.pump(const Duration(milliseconds: 300));
     expect(vault.hasRecovery, isFalse);
 
-    await open('Buat');
+    await open('Create');
     String? copied;
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
@@ -138,14 +138,14 @@ void main() {
         return null;
       },
     );
-    await t.ensureVisible(find.text('Salin kode'));
-    await t.tap(find.text('Salin kode'));
-    await t.ensureVisible(find.text('Sudah kusimpan'));
-    await t.tap(find.text('Sudah kusimpan'));
+    await t.ensureVisible(find.text('Copy code'));
+    await t.tap(find.text('Copy code'));
+    await t.ensureVisible(find.text('I have saved it'));
+    await t.tap(find.text('I have saved it'));
     await t.pump();
-    await t.tap(find.text('Aktifkan'));
-    await until(t, () => find.text('Aktifkan').evaluate().isEmpty);
-    expect(find.text('Ganti'), findsOneWidget);
+    await t.tap(find.text('Activate'));
+    await until(t, () => find.text('Activate').evaluate().isEmpty);
+    expect(find.text('Replace'), findsOneWidget);
     await t.runAsync(
       () => OpenedVault.withRecovery(file.readAsStringSync(), copied!),
     );

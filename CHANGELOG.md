@@ -1,27 +1,25 @@
-# Catatan perubahan
+# Changelog
 
-Nomor versi mengikuti pola `besar.kecil.perbaikan`, misalnya 1.2.3. Bagian
-teratas selalu versi terbaru.
+Version numbers follow `major.minor.patch`, for example 1.2.3. The newest
+version is always at the top.
 
 ## 1.0.0
 
-Rilis pertama.
+First release, for Ubuntu, Windows, Mac and Android.
 
-- Terminal lokal langsung terbuka saat aplikasi dimulai di Ubuntu, Windows,
-  dan Mac.
-- Simpan daftar server SSH di brankas terenkripsi yang dibuka dengan satu
+- Save your SSH servers in an encrypted vault that opens with one master
+  password.
+- Create a recovery key, a backup code that opens the vault if you forget the
   master password.
-- Recovery key, kode cadangan untuk membuka brankas kalau master password
-  lupa.
-- Sinkronkan brankas antar perangkat lewat repo GitHub private milik sendiri.
-  Isinya sudah terenkripsi sebelum dikirim.
-- Buka brankas lebih cepat dengan sidik jari atau kunci layar di Android, dan
-  lewat keyring login di Ubuntu.
-- Masuk dengan password atau private key, dan sidik jari server diperiksa
-  setiap kali tersambung.
-- Buka banyak sesi terminal sekaligus dalam tab.
-- Sambung cepat dengan mengetik `user@alamat`, tanpa menyimpan server dulu.
-- Cari server dan kelompokkan dalam grup.
-- Tampilan terang dan gelap, tiga pilihan warna terminal, dan ukuran huruf
-  yang bisa diubah.
-- Tersedia untuk Ubuntu, Windows, Mac, dan Android.
+- Sync the vault between devices through your own private GitHub repository.
+  Everything is encrypted before it leaves your device.
+- Unlock faster with your fingerprint or screen lock on Android, and with the
+  login keyring on Ubuntu.
+- On Ubuntu, Windows and Mac, a local terminal opens as soon as the app starts.
+- Sign in with a password or private key. The server's fingerprint is checked
+  on every connection.
+- Open many terminal sessions at once in tabs.
+- Connect quickly by typing `user@address`, without saving the server first.
+- Search your servers and organize them in groups.
+- Choose a light or dark look, three terminal color themes and the text size.
+- Use the app in English or Indonesian.

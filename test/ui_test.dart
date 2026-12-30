@@ -252,7 +252,7 @@ void main() {
       await tester.pump();
       expect(find.text('Basis data'), findsNothing);
 
-      final refused = find.textContaining('menolak koneksi di port 1');
+      final refused = find.textContaining('refused the connection on port 1');
       await tester.runAsync(() async {
         await tester.testTextInput.receiveAction(TextInputAction.go);
         await tester.pump();
@@ -264,11 +264,11 @@ void main() {
       });
       expect(refused, findsOneWidget);
 
-      await tester.ensureVisible(find.text('Ubah host'));
-      await tester.tap(find.text('Ubah host'));
+      await tester.ensureVisible(find.text('Edit host'));
+      await tester.tap(find.text('Edit host'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Simpan & sambungkan'), findsOneWidget);
+      expect(find.text('Save & connect'), findsOneWidget);
       await finish(tester);
       debugDefaultTargetPlatformOverride = null;
     });
@@ -279,11 +279,11 @@ void main() {
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     await open(tester, const Size(390, 844));
-    await tester.tap(find.text('Host baru'));
+    await tester.tap(find.text('New host'));
     tester.view.viewInsets = const FakeViewPadding(bottom: 340);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    final save = tester.getRect(find.text('Simpan & sambungkan'));
+    final save = tester.getRect(find.text('Save & connect'));
     expect(save.bottom, inInclusiveRange(844 - 340 - 60, 844 - 340));
     await finish(tester);
     debugDefaultTargetPlatformOverride = null;
@@ -297,8 +297,8 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Host baru'), findsOneWidget);
-    expect(find.text('Kembali ke terminal'), findsOneWidget);
+    expect(find.text('New host'), findsOneWidget);
+    expect(find.text('Back to terminal'), findsOneWidget);
     await finish(tester);
     debugDefaultTargetPlatformOverride = null;
   });
@@ -357,15 +357,15 @@ void main() {
     }
 
     await combo(LogicalKeyboardKey.keyK);
-    expect(find.text('Cari sesi, host, atau perintah'), findsOneWidget);
+    expect(find.text('Search sessions, hosts, or commands'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, 'web');
     await tester.pump();
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.byTooltip('Tutup web'), findsOneWidget);
+    expect(find.byTooltip('Close web'), findsOneWidget);
     await combo(LogicalKeyboardKey.keyW);
-    expect(find.byTooltip('Tutup web'), findsNothing);
+    expect(find.byTooltip('Close web'), findsNothing);
     await finish(tester);
     debugDefaultTargetPlatformOverride = null;
   });
@@ -377,12 +377,12 @@ void main() {
       const Size(1280, 720),
       hosts: [host('a', 'web')],
     );
-    await tester.tap(find.byTooltip('Menu web'));
+    await tester.tap(find.byTooltip('Menu for web'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Hapus'));
+    await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
     expect(vault.hosts, hasLength(1));
-    await tester.tap(find.widgetWithText(FilledButton, 'Hapus'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
     expect(vault.hosts, isEmpty);
     await finish(tester);

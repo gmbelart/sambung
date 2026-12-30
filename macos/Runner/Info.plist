@@ -25,7 +25,7 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Sambung perlu akses jaringan lokal untuk menyambung ke server SSH di jaringan Anda.</string>
+	<string>Sambung needs local network access to connect to SSH servers on your network.</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>

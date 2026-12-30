@@ -30,7 +30,8 @@ lalu ikuti [cara memasang](installer/README.md). Perubahan tiap versi ada di
 2. Setelah masuk ke `main`, buat tag `v` diikuti nomor versi, misalnya
    `v1.0.0`, lalu push tag itu.
 3. GitHub membuat installer, mengujinya, lalu menyiapkan rilis berstatus draf.
-   Periksa draf itu, lalu terbitkan.
+4. Buat APK di komputer yang menyimpan kunci rilis, tambahkan ke draf itu
+   dengan nama `Sambung-Android.apk`, lalu periksa dan terbitkan.
 
 ## Build
 

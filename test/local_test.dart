@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sambung/local_session.dart';
 import 'package:sambung/main.dart';
 import 'package:sambung/prefs.dart';
+import 'package:sambung/strings_en.dart';
 import 'package:sambung/terminal_page.dart';
 import 'package:sambung/vault.dart';
 
@@ -87,29 +88,29 @@ void main() {
       await until(tester, () => '${first.terminal.buffer}'.contains('ha42lo'));
 
       // Pengaturan juga bisa dibuka saat brankas terkunci.
-      await tester.tap(find.byTooltip('Pengaturan'));
+      await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Selesai'));
+      await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
 
       // Buka brankas dari tab Host.
-      await tester.tap(find.text('Host'));
+      await tester.tap(find.text('Hosts'));
       await tester.pump();
       await tester.pump();
       tester.testTextInput.enterText('rahasia');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await until(
         tester,
-        () => find.text('Belum ada host').evaluate().isNotEmpty,
+        () => find.text('No hosts yet').evaluate().isNotEmpty,
       );
       expect(local(), first);
 
       await tester.tap(
-        find.byTooltip('Kunci brankas (memutus semua sesi SSH)'),
+        find.byTooltip('Lock vault (disconnects all SSH sessions)'),
       );
       await until(
         tester,
-        () => find.text('Buka Sambung').evaluate().isNotEmpty,
+        () => find.text('Unlock Sambung').evaluate().isNotEmpty,
       );
       expect(local(), first);
       expect(first.status, SessionStatus.connected);
@@ -131,7 +132,7 @@ void main() {
       );
       await tester.pump();
       await until(tester, () => s.status == SessionStatus.failed);
-      expect(s.message, contains('/tidak/ada'));
+      expect(s.message!(const StringsEn()), contains('/tidak/ada'));
       s.close();
       await tester.pump();
     });

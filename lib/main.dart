@@ -1,12 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'github.dart';
 import 'home_page.dart';
 import 'prefs.dart';
 import 'quick_unlock.dart';
+import 'strings.dart';
 import 'sync.dart';
 import 'terminal_page.dart';
 import 'theme.dart';
@@ -85,6 +87,12 @@ class _SambungAppState extends State<SambungApp> {
         key: ValueKey(unlockOnly),
         title: 'Sambung',
         debugShowCheckedModeBanner: false,
+        locale: widget.prefs.language.locale,
+        supportedLocales: [for (final l in Language.values) l.locale],
+        localizationsDelegates: const [
+          Strings.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
         theme: appTheme(Brightness.light),
         darkTheme: appTheme(Brightness.dark),
         themeMode: widget.prefs.themeMode,

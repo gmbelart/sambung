@@ -52,9 +52,9 @@ Maintainer: gmbelart <6649334+gmbelart@users.noreply.github.com>
 Homepage: https://github.com/gmbelart/sambung
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Depends: $depends
-Description: Klien SSH dengan brankas terenkripsi
- Menyimpan daftar host SSH di brankas terenkripsi, membuka banyak sesi
- terminal, dan bisa disinkronkan lewat repo GitHub private milik sendiri.
+Description: SSH client with an encrypted vault
+ Keeps SSH hosts in an encrypted vault, opens local and remote terminals in
+ tabs, and can sync through your own private GitHub repository.
 EOF
 
 mkdir -p dist

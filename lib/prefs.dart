@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'strings.dart';
 import 'theme.dart';
 
 /// Pengaturan tampilan perangkat ini. Tidak terenkripsi, jadi hanya boleh
@@ -11,6 +12,7 @@ class Prefs extends ChangeNotifier {
   Prefs(this.file) {
     try {
       final j = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+      _language = Language.values.asNameMap()[j['language']] ?? _language;
       _themeMode = ThemeMode.values.asNameMap()[j['themeMode']] ?? _themeMode;
       _fontSize = ((j['fontSize'] as num?)?.toDouble() ?? _fontSize).clamp(
         minFont,
@@ -30,6 +32,7 @@ class Prefs extends ChangeNotifier {
   static const minFont = 8.0, maxFont = 28.0, defaultFont = 14.0;
 
   final File file;
+  Language _language = Language.en;
   ThemeMode _themeMode = ThemeMode.system;
   double _fontSize = defaultFont;
   String _terminalTheme = terminalThemes.keys.first;
@@ -38,6 +41,7 @@ class Prefs extends ChangeNotifier {
   final _recent = <String>[];
   Future<void> _pending = Future.value();
 
+  Language get language => _language;
   ThemeMode get themeMode => _themeMode;
   double get fontSize => _fontSize;
   String get terminalTheme => _terminalTheme;
@@ -47,6 +51,7 @@ class Prefs extends ChangeNotifier {
   /// Id host yang terakhir dibuka, terbaru lebih dulu.
   List<String> get recent => List.unmodifiable(_recent);
 
+  set language(Language v) => _change(() => _language = v);
   set themeMode(ThemeMode v) => _change(() => _themeMode = v);
   set terminalTheme(String v) => _change(() => _terminalTheme = v);
   set quickUnlock(bool v) => _change(() => _quickUnlock = v);
@@ -72,6 +77,7 @@ class Prefs extends ChangeNotifier {
     action();
     notifyListeners();
     final text = jsonEncode({
+      'language': _language.name,
       'themeMode': _themeMode.name,
       'fontSize': _fontSize,
       'terminalTheme': _terminalTheme,

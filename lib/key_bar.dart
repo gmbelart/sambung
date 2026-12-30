@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
 
+import 'strings.dart';
 import 'terminal_page.dart';
 
 /// Tombol yang tidak ada di keyboard HP, tepat di atas keyboard.
@@ -53,32 +54,32 @@ class KeyBar extends StatelessWidget {
                     ),
                     _Key(
                       label: '^C',
-                      name: 'Hentikan perintah, Ctrl C',
+                      name: context.tr.interrupt,
                       onTap: () => s.type('\x03'),
                     ),
                     key(
                       '',
                       TerminalKey.arrowUp,
                       icon: Icons.keyboard_arrow_up,
-                      name: 'Panah atas',
+                      name: context.tr.arrowUp,
                     ),
                     key(
                       '',
                       TerminalKey.arrowDown,
                       icon: Icons.keyboard_arrow_down,
-                      name: 'Panah bawah',
+                      name: context.tr.arrowDown,
                     ),
                     key(
                       '',
                       TerminalKey.arrowLeft,
                       icon: Icons.keyboard_arrow_left,
-                      name: 'Panah kiri',
+                      name: context.tr.arrowLeft,
                     ),
                     key(
                       '',
                       TerminalKey.arrowRight,
                       icon: Icons.keyboard_arrow_right,
-                      name: 'Panah kanan',
+                      name: context.tr.arrowRight,
                     ),
                     for (final t in ['/', '-', '|', '~', '_', r'$', '&'])
                       text(t),
@@ -99,13 +100,15 @@ class KeyBar extends StatelessWidget {
               const VerticalDivider(width: 1),
               _Key(
                 label: '',
-                name: 'Tempel',
+                name: context.tr.paste,
                 icon: Icons.paste,
                 onTap: s.paste,
               ),
               _Key(
                 label: '',
-                name: keyboardOpen ? 'Tutup keyboard' : 'Buka keyboard',
+                name: keyboardOpen
+                    ? context.tr.closeKeyboard
+                    : context.tr.openKeyboard,
                 icon: keyboardOpen
                     ? Icons.keyboard_hide_outlined
                     : Icons.keyboard_outlined,
@@ -163,7 +166,7 @@ class _KeyState extends State<_Key> {
     return Semantics(
       button: true,
       selected: on,
-      label: locked ? '${widget.name}, terkunci' : widget.name,
+      label: locked ? context.tr.keyLocked(widget.name) : widget.name,
       excludeSemantics: true,
       onTap: widget.onTap,
       child: Padding(
