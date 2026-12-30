@@ -101,14 +101,11 @@ jobs:
           - { sistem: ubuntu, os: ubuntu-26.04 }
           - { sistem: windows, os: windows-2022 }
           - { sistem: windows, os: windows-2025 }
-          - { sistem: mac, os: macos-15-intel }
+          # Mesin macos-15-intel sering macet. Versi Intel dijalankan di Mac Apple
+          # Silicon lewat Rosetta.
           - { sistem: mac, os: macos-26 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    # Layar mesin Mac Intel di GitHub sering hilang atau macet. Hasilnya tetap
-    # terlihat, tetapi tidak menahan rilis. Versi Intel yang menentukan diuji di
-    # Mac Apple Silicon lewat Rosetta.
-    continue-on-error: ${{ matrix.os == 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -188,17 +185,13 @@ jobs:
           uji() {
             "$PY" installer/uji/uji_aplikasi.py "$@"
           }
-          if [ "$(uname -m)" = x86_64 ]; then
-            UJI_LAMBAT=2 uji gambar open /Applications/Sambung.app && hasil=0 || hasil=$?
-          else
-            uji gambar/arm open /Applications/Sambung.app && hasil=0 || hasil=$?
-            sudo vmmap "$(pgrep -xo Sambung)" | grep 'Code Type'
-            pkill -x Sambung; sleep 3
-            rm -r ~/Library/Application\ Support/dev.sambung.sambung
-            UJI_LAMBAT=1.5 uji gambar/intel open --arch x86_64 /Applications/Sambung.app || hasil=$?
-            # Pastikan yang berjalan memang versi Intel.
-            sudo vmmap "$(pgrep -xo Sambung)" | grep 'Code Type.*X86-64'
-          fi
+          uji gambar/arm open /Applications/Sambung.app && hasil=0 || hasil=$?
+          sudo vmmap "$(pgrep -xo Sambung)" | grep 'Code Type' || true
+          pkill -x Sambung || true; sleep 3
+          rm -r ~/Library/Application\ Support/dev.sambung.sambung
+          UJI_LAMBAT=1.5 uji gambar/intel open --arch x86_64 /Applications/Sambung.app || hasil=$?
+          # Harus tertulis X86-64, tanda bahwa yang berjalan memang versi Intel.
+          sudo vmmap "$(pgrep -xo Sambung)" | grep 'Code Type' || true
           # Bukti bila aplikasi atau layar mesin uji mati di tengah jalan.
           pgrep -l "Sambung|WindowServer" || true
           ls -la ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports || true

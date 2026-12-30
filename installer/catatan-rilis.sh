@@ -10,5 +10,5 @@ notes=$(awk -v h="## $version" '$0 == h {on = 1; next} /^## / {on = 0} on' CHANG
   echo "CHANGELOG.md belum berisi versi $version" >&2
   exit 1
 }
-printf '## What's new\n%s\n\n' "$notes"
+printf "## What's new\n%s\n\n" "$notes"
 cat installer/README.md

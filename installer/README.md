@@ -19,6 +19,11 @@ app is not notarized by Apple yet, so your Mac will block it the first time you
 open it. Go to **System Settings > Privacy & Security**, scroll down and choose
 **Open Anyway**. You only need to do this once.
 
+On Macs with an Intel processor, the app and the local terminal were tested,
+but connecting to a server over SSH has not been confirmed yet and may have
+problems. If it does not work for you, please
+[open an issue](https://github.com/gmbelart/sambung/issues).
+
 **Android.** Open the `.apk` file and allow installs from your browser or file
 manager when asked.
 
