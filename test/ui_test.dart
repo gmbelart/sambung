@@ -214,13 +214,17 @@ void main() {
       await tester.pump();
       expect(find.text('Basis data'), findsNothing);
 
+      final refused = find.textContaining('menolak koneksi di port 1');
       await tester.runAsync(() async {
         await tester.testTextInput.receiveAction(TextInputAction.go);
         await tester.pump();
-        await Future<void>.delayed(const Duration(milliseconds: 300));
+        // Windows baru menyerah setelah beberapa kali mencoba.
+        for (var i = 0; i < 100 && refused.evaluate().isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
+        }
       });
-      await tester.pump();
-      expect(find.textContaining('menolak koneksi di port 1'), findsOneWidget);
+      expect(refused, findsOneWidget);
 
       await tester.ensureVisible(find.text('Ubah host'));
       await tester.tap(find.text('Ubah host'));
