@@ -47,7 +47,23 @@ void main() {
     session = _TestSession();
   });
 
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() {
+    for (var i = 0; i < 5; i++) {
+      try {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+        return;
+      } on FileSystemException {
+        if (!Platform.isWindows) rethrow;
+        sleep(const Duration(milliseconds: 50));
+      }
+    }
+    try {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    } on FileSystemException {
+      // Windows menolak bila berkas sementara belum sempat dilepas.
+      if (!Platform.isWindows) rethrow;
+    }
+  });
 
   Future<void> mount(
     WidgetTester tester, {

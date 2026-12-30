@@ -259,6 +259,10 @@ abstract class Strings {
   String get layoutFourGrid;
   String get closePane;
   String get switchPane;
+  String get chooseSession;
+  String get openTabs;
+  String get moveToNewTab;
+  String get unlockToSeeHosts;
   String get closeOthers;
   String get closeToRight;
   String get closeToLeft;

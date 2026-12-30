@@ -22,6 +22,13 @@ import 'terminal_page.dart';
 import 'theme.dart';
 import 'vault.dart';
 
+part 'pane_picker.dart';
+
+class _TabDrag {
+  const _TabDrag(this.tab);
+  final WorkspaceTab tab;
+}
+
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
@@ -65,7 +72,7 @@ class _HomePageState extends State<HomePage> {
 
   bool get _locked => widget.sync == null;
   List<Session> get _allSessions => [for (final t in _tabs) ...t.sessions];
-  Session? get _activeSession => _active?.focused;
+  Session? get _activeSession => _active?.focusedSession;
 
   /// Hanya dipakai saat brankas terbuka.
   Vault get _vault => widget.sync!.vault;
@@ -91,14 +98,17 @@ class _HomePageState extends State<HomePage> {
       final removeTabs = <WorkspaceTab>[];
       for (final tab in _tabs) {
         final ssh = tab.sessions.whereType<SshSession>().toList();
+        if (ssh.isEmpty) continue;
+        var empty = false;
         for (final s in ssh) {
-          final empty = tab.remove(s);
+          empty = tab.removeSession(s);
           _dismissed.remove(s);
           s.close();
-          if (empty) {
-            removeTabs.add(tab);
-            break;
-          }
+          if (empty) break;
+        }
+        if (empty || tab.sessions.isEmpty) {
+          tab.disposePickers();
+          removeTabs.add(tab);
         }
       }
       for (final tab in removeTabs) {
@@ -114,6 +124,9 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     _lifecycle.dispose();
     if (_menuOpen) dismissFastContextMenu();
+    for (final tab in _tabs) {
+      tab.disposePickers();
+    }
     for (final s in _allSessions) {
       s.close();
     }
@@ -248,60 +261,169 @@ class _HomePageState extends State<HomePage> {
     _select(tab);
   }
 
-  void _quickConnect(Target t) {
+  Host _hostForTarget(Target t) {
     final known = _vault.hosts.where(
       (h) =>
           h.address == t.address &&
           h.username == t.username &&
           h.port == t.port,
     );
-    _connect(
-      known.firstOrNull ??
-          Host(
-            id: randomId(),
-            label: t.address,
-            address: t.address,
-            username: t.username,
-            port: t.port,
-          ),
-    );
+    return known.firstOrNull ??
+        Host(
+          id: randomId(),
+          label: t.address,
+          address: t.address,
+          username: t.username,
+          port: t.port,
+        );
   }
+
+  void _quickConnect(Target t) => _connect(_hostForTarget(t));
 
   WorkspaceTab? _tabOf(Session s) {
     for (final t in _tabs) {
-      if (t.root.contains(s)) return t;
+      if (t.itemOf(s) != null) return t;
     }
     return null;
   }
 
-  void _focusPane(WorkspaceTab tab, Session s) {
-    if (_active == tab && tab.focused == s) {
-      if (!s.focus.hasFocus) s.focus.requestFocus();
+  void _focusPane(WorkspaceTab tab, PaneItem item) {
+    if (_active == tab && tab.focused == item) {
+      if (!item.focus.hasFocus) item.focus.requestFocus();
       return;
     }
     setState(() {
       _active = tab;
-      tab.focused = s;
+      tab.focused = item;
     });
     _focusActive();
   }
 
-  void _splitPane(WorkspaceTab tab, Session target, Axis axis) {
+  void _splitPane(WorkspaceTab tab, PaneItem target, Axis axis) {
     if (_locked && !hasLocalShell) return;
-    final added = _spawnLike(target);
+    final picker = PickerItem();
     setState(() {
       _active = tab;
-      tab.split(target, axis, added);
+      tab.split(target, axis, picker);
     });
     _focusActive();
   }
 
   void _applyPreset(WorkspaceTab tab, PanePreset preset) {
     if (_locked && !hasLocalShell) return;
-    final ok = tab.applyPreset(preset, () => _spawnLike(tab.focused));
+    final ok = tab.applyPreset(preset, PickerItem.new);
     if (!ok) return;
     setState(() => _active = tab);
     _focusActive();
+  }
+
+  void _fillWithLocal(WorkspaceTab tab, PickerItem picker) {
+    if (!hasLocalShell || !tab.root.contains(picker)) return;
+    setState(() {
+      _active = tab;
+      tab.replace(picker, SessionItem(_createLocal()));
+    });
+    _focusActive();
+  }
+
+  void _fillWithHost(WorkspaceTab tab, PickerItem picker, Host host) {
+    if (_locked || !tab.root.contains(picker)) return;
+    setState(() {
+      _active = tab;
+      tab.replace(picker, SessionItem(_createSsh(host)));
+    });
+    _focusActive();
+  }
+
+  void _fillWithTarget(WorkspaceTab tab, PickerItem picker, Target target) {
+    if (_locked) return;
+    _fillWithHost(tab, picker, _hostForTarget(target));
+  }
+
+  void _adoptSession(
+    WorkspaceTab targetTab,
+    PickerItem picker,
+    Session source,
+  ) {
+    final sourceTab = _tabOf(source);
+    final sourceItem = sourceTab?.itemOf(source);
+    if (sourceTab == null ||
+        sourceItem == null ||
+        sourceTab == targetTab ||
+        !targetTab.root.contains(picker)) {
+      return;
+    }
+    final empty = sourceTab.remove(sourceItem, disposePicker: false);
+    if (empty) {
+      sourceTab.disposePickers();
+      _tabs.remove(sourceTab);
+    }
+    targetTab.replace(picker, sourceItem);
+    setState(() => _active = targetTab);
+    _focusActive();
+  }
+
+  void _dropTabOnPane(
+    WorkspaceTab targetTab,
+    PaneItem targetItem,
+    WorkspaceTab draggedTab,
+    DropSide side, {
+    required bool fillPicker,
+  }) {
+    if (!_tabs.contains(targetTab) ||
+        !_tabs.contains(draggedTab) ||
+        !targetTab.root.contains(targetItem)) {
+      return;
+    }
+    if (draggedTab != targetTab) {
+      _tabs.remove(draggedTab);
+      if (fillPicker && targetItem is PickerItem) {
+        targetTab.replaceWithNode(
+          targetItem,
+          draggedTab.root,
+          nextFocus: draggedTab.focused,
+        );
+      } else {
+        final axis = (side == DropSide.left || side == DropSide.right)
+            ? Axis.horizontal
+            : Axis.vertical;
+        final insertFirst = side == DropSide.left || side == DropSide.top;
+        targetTab.splitWithNode(
+          targetItem,
+          axis,
+          draggedTab.root,
+          insertFirst: insertFirst,
+          nextFocus: draggedTab.focused,
+        );
+      }
+      setState(() => _active = targetTab);
+      _focusActive();
+      return;
+    }
+    if (_locked && !hasLocalShell) return;
+    final picker = PickerItem();
+    final axis = (side == DropSide.left || side == DropSide.right)
+        ? Axis.horizontal
+        : Axis.vertical;
+    final insertFirst = side == DropSide.right || side == DropSide.bottom;
+    targetTab.split(targetItem, axis, picker, insertFirst: insertFirst);
+    setState(() => _active = targetTab);
+    _focusActive();
+  }
+
+  void _detachPane(WorkspaceTab tab, SessionItem item) {
+    if (!tab.isSplit || !_tabs.contains(tab) || !tab.root.contains(item)) {
+      return;
+    }
+    final tabIndex = _tabs.indexOf(tab);
+    final empty = tab.remove(item);
+    if (empty) {
+      tab.disposePickers();
+      _tabs.removeAt(tabIndex);
+    }
+    final newTab = WorkspaceTab.item(item);
+    _tabs.insert((tabIndex + 1).clamp(0, _tabs.length), newTab);
+    _select(newTab);
   }
 
   void _moveFocus(MoveDirection dir) {
@@ -324,14 +446,16 @@ class _HomePageState extends State<HomePage> {
     return _ask(tr.closeRunningTitle, body, tr.close, danger: true);
   }
 
-  void _closeSessionNow(Session s) {
-    final tab = _tabOf(s);
-    if (tab == null) return;
+  void _closeItemNow(WorkspaceTab tab, PaneItem item) {
     final tabIndex = _tabs.indexOf(tab);
-    final empty = tab.remove(s);
-    _dismissed.remove(s);
-    s.close();
+    if (tabIndex < 0 || !tab.root.contains(item)) return;
+    final empty = tab.remove(item);
+    if (item is SessionItem) {
+      _dismissed.remove(item.session);
+      item.session.close();
+    }
     if (empty) {
+      tab.disposePickers();
       _tabs.removeAt(tabIndex);
       if (_active == tab) {
         _select(
@@ -346,16 +470,26 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _requestCloseSession(Session s) async {
-    if (_tabOf(s) == null) return;
-    if (!await _confirmClose([s]) || !mounted) return;
-    _closeSessionNow(s);
+  void _closeSessionNow(Session s) {
+    final tab = _tabOf(s);
+    final item = tab?.itemOf(s);
+    if (tab == null || item == null) return;
+    _closeItemNow(tab, item);
+  }
+
+  Future<void> _requestCloseItem(WorkspaceTab tab, PaneItem item) async {
+    if (!_tabs.contains(tab) || !tab.root.contains(item)) return;
+    if (item is SessionItem) {
+      if (!await _confirmClose([item.session]) || !mounted) return;
+    }
+    _closeItemNow(tab, item);
   }
 
   void _closeTabNow(WorkspaceTab tab) {
     final i = _tabs.indexOf(tab);
     if (i < 0) return;
     _tabs.removeAt(i);
+    tab.disposePickers();
     for (final s in tab.sessions) {
       _dismissed.remove(s);
       s.close();
@@ -374,13 +508,18 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _duplicateTab(WorkspaceTab tab) {
-    final oldSessions = tab.sessions;
-    final focusedIndex = oldSessions.indexOf(tab.focused);
-    final clonedRoot = tab.cloneTree(_spawnLike);
-    final clonedSessions = clonedRoot.sessions;
-    final newFocused = focusedIndex >= 0 && focusedIndex < clonedSessions.length
-        ? clonedSessions[focusedIndex]
-        : clonedSessions.first;
+    final oldItems = tab.items;
+    final focusedIndex = oldItems.indexOf(tab.focused);
+    final clonedRoot = tab.cloneTree(
+      (item) => switch (item) {
+        SessionItem(:final session) => SessionItem(_spawnLike(session)),
+        PickerItem() => PickerItem(),
+      },
+    );
+    final clonedItems = clonedRoot.items;
+    final newFocused = focusedIndex >= 0 && focusedIndex < clonedItems.length
+        ? clonedItems[focusedIndex]
+        : clonedItems.first;
     final copy = WorkspaceTab.tree(root: clonedRoot, focused: newFocused);
     _tabs.add(copy);
     _select(copy);
@@ -392,6 +531,7 @@ class _HomePageState extends State<HomePage> {
     var activeClosed = false;
     for (final tab in List.of(targets)) {
       if (_tabs.remove(tab)) {
+        tab.disposePickers();
         for (final s in tab.sessions) {
           _dismissed.remove(s);
           s.close();
@@ -446,7 +586,7 @@ class _HomePageState extends State<HomePage> {
     final i = _tabs.indexOf(tab);
     if (i < 0) return;
     final tr = context.tr;
-    final single = !tab.isSplit ? tab.focused : null;
+    final single = !tab.isSplit ? tab.focusedSession : null;
     _menuOpen = true;
     showFastContextMenu(
       context: context,
@@ -557,7 +697,7 @@ class _HomePageState extends State<HomePage> {
             icon: Icons.close,
             shortcut: '${appKeys}W',
             danger: true,
-            onTap: () => unawaited(_requestCloseSession(tab.focused)),
+            onTap: () => unawaited(_requestCloseItem(tab, tab.focused)),
           ),
         ],
       ],
@@ -575,6 +715,26 @@ class _HomePageState extends State<HomePage> {
     final same = _allSessions.where((o) => o.id == s.id).toList();
     final label = s.label(context.tr);
     return same.length < 2 ? label : '$label (${same.indexOf(s) + 1})';
+  }
+
+  Session? _displaySessionOf(WorkspaceTab tab) =>
+      tab.focusedSession ?? tab.sessions.firstOrNull;
+
+  String _titleOfTab(WorkspaceTab tab) {
+    final s = _displaySessionOf(tab);
+    return s == null ? context.tr.chooseSession : _title(s);
+  }
+
+  String _tooltipOfTab(WorkspaceTab tab) {
+    final s = _displaySessionOf(tab);
+    if (s == null) return context.tr.chooseSession;
+    return '${s.subtitle}, ${s.statusText(context.tr).toLowerCase()}';
+  }
+
+  Widget _iconOfTab(WorkspaceTab tab) {
+    final s = _displaySessionOf(tab);
+    if (s == null) return const Icon(Icons.add_box_outlined, size: 18);
+    return _StatusIcon(s);
   }
 
   Future<void> _lock() async {
@@ -609,7 +769,8 @@ class _HomePageState extends State<HomePage> {
       // Tersimpan dari tab yang sudah tersambung: tidak perlu tab baru.
       if (result.connect) from.reconnect();
       final tab = _tabOf(from);
-      if (tab != null) _focusPane(tab, from);
+      final item = tab?.itemOf(from);
+      if (tab != null && item != null) _focusPane(tab, item);
     } else if (result.connect) {
       _connect(result.host);
     }
@@ -714,12 +875,12 @@ class _HomePageState extends State<HomePage> {
         },
         commands: [
           for (final tab in _tabs)
-            for (final s in tab.sessions)
-              if (s != _activeSession)
+            for (final item in tab.items)
+              if (item is SessionItem && item != _active?.focused)
                 Command(
-                  _title(s),
+                  _title(item.session),
                   Icons.terminal,
-                  () => _focusPane(tab, s),
+                  () => _focusPane(tab, item),
                   subtitle: tr.sessionOpen,
                 ),
           if (_active case final tab?) ...[
@@ -753,7 +914,7 @@ class _HomePageState extends State<HomePage> {
               Command(
                 tr.closePane,
                 Icons.close,
-                () => unawaited(_requestCloseSession(tab.focused)),
+                () => unawaited(_requestCloseItem(tab, tab.focused)),
                 subtitle: '${appKeys}W',
               ),
           ],
@@ -803,7 +964,7 @@ class _HomePageState extends State<HomePage> {
       if (app && k == LogicalKeyboardKey.keyW) {
         run = () {
           if (_active != null) {
-            unawaited(_requestCloseSession(_active!.focused));
+            unawaited(_requestCloseItem(_active!, _active!.focused));
           }
         };
       }
@@ -876,28 +1037,63 @@ class _HomePageState extends State<HomePage> {
               shrinkWrap: true,
               children: [
                 for (final tab in _tabs)
-                  for (final s in tab.sessions)
-                    ListenableBuilder(
-                      listenable: s,
-                      builder: (context, _) => ListTile(
-                        selected: tab == _active && s == tab.focused,
-                        leading: HostAvatar(s.label(context.tr)),
+                  for (final item in tab.items)
+                    if (item is SessionItem)
+                      ListenableBuilder(
+                        listenable: item.session,
+                        builder: (context, _) => ListTile(
+                          selected: tab == _active && item == tab.focused,
+                          leading: HostAvatar(item.session.label(context.tr)),
+                          title: Text(
+                            _title(item.session),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(item.session.statusText(context.tr)),
+                          trailing: IconButton(
+                            tooltip: context.tr.closeNamed(
+                              _title(item.session),
+                            ),
+                            icon: const Icon(Icons.close),
+                            onPressed: () async {
+                              await _requestCloseItem(tab, item);
+                              if (!mounted ||
+                                  !sheet.mounted ||
+                                  (_tabs.contains(tab) &&
+                                      tab.root.contains(item))) {
+                                return;
+                              }
+                              if (_tabs.isEmpty) {
+                                Navigator.pop(sheet);
+                              } else {
+                                refresh(() {});
+                              }
+                            },
+                          ),
+                          onTap: () {
+                            Navigator.pop(sheet);
+                            _focusPane(tab, item);
+                          },
+                        ),
+                      )
+                    else
+                      ListTile(
+                        selected: tab == _active && item == tab.focused,
+                        leading: const SizedBox(
+                          width: 40,
+                          child: Icon(Icons.add_box_outlined),
+                        ),
                         title: Text(
-                          _title(s),
+                          context.tr.chooseSession,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        subtitle: Text(s.statusText(context.tr)),
                         trailing: IconButton(
-                          tooltip: context.tr.closeNamed(_title(s)),
+                          tooltip: context.tr.closePane,
                           icon: const Icon(Icons.close),
                           onPressed: () async {
-                            await _requestCloseSession(s);
-                            if (!mounted ||
-                                !sheet.mounted ||
-                                _tabOf(s) != null) {
-                              return;
-                            }
+                            await _requestCloseItem(tab, item);
+                            if (!mounted || !sheet.mounted) return;
                             if (_tabs.isEmpty) {
                               Navigator.pop(sheet);
                             } else {
@@ -907,10 +1103,9 @@ class _HomePageState extends State<HomePage> {
                         ),
                         onTap: () {
                           Navigator.pop(sheet);
-                          _focusPane(tab, s);
+                          _focusPane(tab, item);
                         },
                       ),
-                    ),
                 if (hasLocalShell)
                   ListTile(
                     leading: const SizedBox(
@@ -976,23 +1171,7 @@ class _HomePageState extends State<HomePage> {
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
-                for (final tab in _tabs)
-                  ListenableBuilder(
-                    key: ObjectKey(tab),
-                    listenable: tab.focused,
-                    builder: (_, _) => _Tab(
-                      title: _title(tab.focused),
-                      tooltip:
-                          '${tab.focused.subtitle}, '
-                          '${tab.focused.statusText(context.tr).toLowerCase()}',
-                      icon: _StatusIcon(tab.focused),
-                      paneCount: tab.count,
-                      active: tab == _active,
-                      onTap: () => _select(tab),
-                      onClose: () => unawaited(_requestCloseTab(tab)),
-                      onSecondaryTap: (pos) => _tabMenu(tab, pos),
-                    ),
-                  ),
+                for (final tab in _tabs) _buildSessionTab(tab),
                 if (hasLocalShell)
                   IconButton(
                     tooltip: '${context.tr.newLocalTerminal} (${appKeys}T)',
@@ -1028,10 +1207,70 @@ class _HomePageState extends State<HomePage> {
     ),
   );
 
+  Widget _buildSessionTab(WorkspaceTab tab) {
+    final display = _displaySessionOf(tab);
+    return ListenableBuilder(
+      key: ObjectKey(tab),
+      listenable: Listenable.merge([?display]),
+      builder: (context, _) {
+        final title = _titleOfTab(tab);
+        final icon = _iconOfTab(tab);
+        final tabWidget = _Tab(
+          title: title,
+          tooltip: _tooltipOfTab(tab),
+          icon: icon,
+          paneCount: tab.count,
+          active: tab == _active,
+          onTap: () => _select(tab),
+          onClose: () => unawaited(_requestCloseTab(tab)),
+          onSecondaryTap: (pos) => _tabMenu(tab, pos),
+        );
+        final c = Theme.of(context).colorScheme;
+        return Draggable<_TabDrag>(
+          data: _TabDrag(tab),
+          dragAnchorStrategy: pointerDragAnchorStrategy,
+          feedback: Material(
+            elevation: 6,
+            color: c.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: c.primary),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  icon,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: c.onSurface,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          childWhenDragging: Opacity(opacity: 0.4, child: tabWidget),
+          child: tabWidget,
+        );
+      },
+    );
+  }
+
   PreferredSizeWidget _mobileBar() {
     final tab = _active;
-    final s = tab?.focused;
-    if (tab == null || s == null) {
+    if (tab == null) {
       return AppBar(
         title: Text(context.tr.hosts),
         actions: [
@@ -1045,6 +1284,8 @@ class _HomePageState extends State<HomePage> {
         ],
       );
     }
+    final focused = tab.focused;
+    final s = _displaySessionOf(tab);
     return AppBar(
       toolbarHeight: 52,
       titleSpacing: 0,
@@ -1054,7 +1295,7 @@ class _HomePageState extends State<HomePage> {
         onPressed: () => _select(null),
       ),
       title: ListenableBuilder(
-        listenable: s,
+        listenable: Listenable.merge([?s]),
         builder: (context, _) => InkWell(
           onTap: _switcher,
           borderRadius: BorderRadius.circular(8),
@@ -1064,10 +1305,10 @@ class _HomePageState extends State<HomePage> {
               mainAxisSize: MainAxisSize.min,
               spacing: 8,
               children: [
-                _StatusIcon(s),
+                _iconOfTab(tab),
                 Flexible(
                   child: Text(
-                    _title(s),
+                    _titleOfTab(tab),
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
@@ -1085,11 +1326,11 @@ class _HomePageState extends State<HomePage> {
           itemBuilder: (_) => [
             if (!_locked || hasLocalShell) ...[
               PopupMenuItem(
-                value: () => _splitPane(tab, s, Axis.horizontal),
+                value: () => _splitPane(tab, focused, Axis.horizontal),
                 child: Text(context.tr.splitRight),
               ),
               PopupMenuItem(
-                value: () => _splitPane(tab, s, Axis.vertical),
+                value: () => _splitPane(tab, focused, Axis.vertical),
                 child: Text(context.tr.splitDown),
               ),
             ],
@@ -1101,17 +1342,21 @@ class _HomePageState extends State<HomePage> {
                     : context.tr.duplicateSession,
               ),
             ),
-            if (!tab.isSplit && s is SshSession)
+            if (!tab.isSplit &&
+                focused is SessionItem &&
+                focused.session is SshSession)
               PopupMenuItem(
-                value: () => _editSession(s),
+                value: () => _editSession(focused.session as SshSession),
                 child: Text(
-                  s.saved ? context.tr.editHost : context.tr.saveHost,
+                  (focused.session as SshSession).saved
+                      ? context.tr.editHost
+                      : context.tr.saveHost,
                 ),
               ),
             PopupMenuItem(value: _settings, child: Text(context.tr.settings)),
             if (tab.isSplit)
               PopupMenuItem(
-                value: () => _requestCloseSession(s),
+                value: () => _requestCloseItem(tab, focused),
                 child: Text(context.tr.closePane),
               ),
             PopupMenuItem(
@@ -1145,13 +1390,19 @@ class _HomePageState extends State<HomePage> {
           iconColor: c.onPrimaryContainer,
           leading: const Icon(Icons.terminal),
           title: Text(
-            one ? _title(all.first) : context.tr.openSessions(all.length),
+            all.isEmpty
+                ? context.tr.chooseSession
+                : one
+                ? _title(all.first)
+                : context.tr.openSessions(all.length),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          subtitle: one ? Text(context.tr.backToTerminal) : null,
-          trailing: Icon(one ? Icons.arrow_forward : Icons.expand_less),
-          onTap: one ? () => _select(_tabs.first) : _switcher,
+          subtitle: all.isEmpty || one ? Text(context.tr.backToTerminal) : null,
+          trailing: Icon(
+            _tabs.length == 1 ? Icons.arrow_forward : Icons.expand_less,
+          ),
+          onTap: _tabs.length == 1 ? () => _select(_tabs.first) : _switcher,
         ),
       ),
     );
@@ -1188,74 +1439,109 @@ class _HomePageState extends State<HomePage> {
     },
   );
 
-  Widget _buildTabContent(WorkspaceTab tab, bool isActiveTab) {
+  Widget _buildPane(
+    WorkspaceTab tab,
+    PaneItem item,
+    bool isActiveTab, {
+    required bool isSplit,
+  }) {
     final c = Theme.of(context).colorScheme;
     final canSplit = !_locked || hasLocalShell;
-    if (!tab.isSplit) {
-      final s = tab.focused;
-      return TerminalPane(
-        s,
-        key: s.key,
+    final isFocused = tab.focused == item;
+    final body = switch (item) {
+      SessionItem(:final session) => TerminalPane(
+        session,
+        key: session.key,
         prefs: _prefs,
-        autofocus: isActiveTab,
+        autofocus: isActiveTab && isFocused,
         onAppKey: _onAppKey,
-        onEdit: () => _editSession(s as SshSession),
-        onClose: () => unawaited(_requestCloseSession(s)),
+        onEdit: () => _editSession(session as SshSession),
+        onClose: () => unawaited(_requestCloseItem(tab, item)),
+        onFocus: isSplit ? () => _focusPane(tab, item) : null,
         onSplitRight: canSplit
-            ? () => _splitPane(tab, s, Axis.horizontal)
+            ? () => _splitPane(tab, item, Axis.horizontal)
             : null,
-        onSplitDown: canSplit ? () => _splitPane(tab, s, Axis.vertical) : null,
-      );
+        onSplitDown: canSplit
+            ? () => _splitPane(tab, item, Axis.vertical)
+            : null,
+        onClosePane: isSplit
+            ? () => unawaited(_requestCloseItem(tab, item))
+            : null,
+      ),
+      PickerItem() => _PanePicker(
+        key: item.key,
+        item: item,
+        vault: _locked ? null : _vault,
+        prefs: _prefs,
+        autofocus: isActiveTab && isFocused,
+        openSessions: [
+          for (final other in _tabs)
+            if (other != tab)
+              for (final s in other.sessions) (session: s, title: _title(s)),
+        ],
+        onLocal: hasLocalShell ? () => _fillWithLocal(tab, item) : null,
+        onHost: (h) => _fillWithHost(tab, item, h),
+        onQuickConnect: (t) => _fillWithTarget(tab, item, t),
+        onAdopt: (s) => _adoptSession(tab, item, s),
+        onUnlock: () => _select(null),
+        onFocus: () => _focusPane(tab, item),
+      ),
+    };
+    final content = isSplit
+        ? Container(
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: isFocused ? c.primary : c.outlineVariant,
+              ),
+            ),
+            child: Column(
+              children: [
+                _PaneHeader(
+                  item: item,
+                  title: switch (item) {
+                    SessionItem(:final session) => _title(session),
+                    PickerItem() => context.tr.chooseSession,
+                  },
+                  focused: isFocused,
+                  onTap: () => _focusPane(tab, item),
+                  onSplitRight: canSplit && item is SessionItem
+                      ? () => _splitPane(tab, item, Axis.horizontal)
+                      : null,
+                  onSplitDown: canSplit && item is SessionItem
+                      ? () => _splitPane(tab, item, Axis.vertical)
+                      : null,
+                  onDetach: item is SessionItem
+                      ? () => _detachPane(tab, item)
+                      : null,
+                  onClose: () => unawaited(_requestCloseItem(tab, item)),
+                ),
+                Expanded(child: body),
+              ],
+            ),
+          )
+        : body;
+    return _PaneDropTarget(
+      currentTab: tab,
+      item: item,
+      canSplitSelf: canSplit,
+      onDropTab: (draggedTab, side, {required fillPicker}) =>
+          _dropTabOnPane(tab, item, draggedTab, side, fillPicker: fillPicker),
+      child: content,
+    );
+  }
+
+  Widget _buildTabContent(WorkspaceTab tab, bool isActiveTab) {
+    final c = Theme.of(context).colorScheme;
+    if (!tab.isSplit) {
+      return _buildPane(tab, tab.focused, isActiveTab, isSplit: false);
     }
     return SplitPaneView(
       node: tab.root,
       dividerColor: c.outlineVariant,
       activeDividerColor: c.primary,
       onResize: (split, ratio) => setState(() => tab.resize(split, ratio)),
-      paneBuilder: (context, s) {
-        final isFocused = tab.focused == s;
-        return Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: isFocused ? c.primary : c.outlineVariant),
-          ),
-          child: Column(
-            children: [
-              _PaneHeader(
-                session: s,
-                title: _title(s),
-                focused: isFocused,
-                onTap: () => _focusPane(tab, s),
-                onSplitRight: canSplit
-                    ? () => _splitPane(tab, s, Axis.horizontal)
-                    : null,
-                onSplitDown: canSplit
-                    ? () => _splitPane(tab, s, Axis.vertical)
-                    : null,
-                onClose: () => unawaited(_requestCloseSession(s)),
-              ),
-              Expanded(
-                child: TerminalPane(
-                  s,
-                  key: s.key,
-                  prefs: _prefs,
-                  autofocus: isActiveTab && isFocused,
-                  onAppKey: _onAppKey,
-                  onEdit: () => _editSession(s as SshSession),
-                  onClose: () => unawaited(_requestCloseSession(s)),
-                  onFocus: () => _focusPane(tab, s),
-                  onSplitRight: canSplit
-                      ? () => _splitPane(tab, s, Axis.horizontal)
-                      : null,
-                  onSplitDown: canSplit
-                      ? () => _splitPane(tab, s, Axis.vertical)
-                      : null,
-                  onClosePane: () => unawaited(_requestCloseSession(s)),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+      paneBuilder: (context, item) =>
+          _buildPane(tab, item, isActiveTab, isSplit: true),
     );
   }
 
@@ -1378,21 +1664,23 @@ class _StatusIcon extends StatelessWidget {
 
 class _PaneHeader extends StatelessWidget {
   const _PaneHeader({
-    required this.session,
+    required this.item,
     required this.title,
     required this.focused,
     required this.onTap,
     required this.onSplitRight,
     required this.onSplitDown,
+    required this.onDetach,
     required this.onClose,
   });
 
-  final Session session;
+  final PaneItem item;
   final String title;
   final bool focused;
   final VoidCallback onTap;
   final VoidCallback? onSplitRight;
   final VoidCallback? onSplitDown;
+  final VoidCallback? onDetach;
   final VoidCallback onClose;
 
   @override
@@ -1418,10 +1706,17 @@ class _PaneHeader extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Row(
             children: [
-              ListenableBuilder(
-                listenable: session,
-                builder: (_, _) => _StatusIcon(session),
-              ),
+              switch (item) {
+                SessionItem(:final session) => ListenableBuilder(
+                  listenable: session,
+                  builder: (_, _) => _StatusIcon(session),
+                ),
+                PickerItem() => Icon(
+                  Icons.add_box_outlined,
+                  size: 18,
+                  color: focused ? c.primary : c.onSurfaceVariant,
+                ),
+              },
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -1449,6 +1744,14 @@ class _PaneHeader extends StatelessWidget {
                   iconSize: 15,
                   icon: const Icon(Icons.horizontal_split_outlined),
                   onPressed: onSplitDown,
+                ),
+              if (onDetach != null)
+                IconButton(
+                  tooltip: tr.moveToNewTab,
+                  style: btnStyle,
+                  iconSize: 15,
+                  icon: const Icon(Icons.open_in_new),
+                  onPressed: onDetach,
                 ),
               IconButton(
                 tooltip: tr.closePane,

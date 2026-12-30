@@ -419,6 +419,14 @@ class StringsEn extends Strings {
   @override
   String get switchPane => 'Switch pane';
   @override
+  String get chooseSession => 'Choose session';
+  @override
+  String get openTabs => 'Open tabs';
+  @override
+  String get moveToNewTab => 'Move to new tab';
+  @override
+  String get unlockToSeeHosts => 'Unlock the vault to connect to saved hosts.';
+  @override
   String get closeOthers => 'Close others';
   @override
   String get closeToRight => 'Close to the right';

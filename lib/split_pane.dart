@@ -8,58 +8,122 @@ enum PanePreset { twoHorizontal, twoVertical, three, fourGrid }
 /// Arah perpindahan fokus antarpanel dalam satu tab.
 enum MoveDirection { left, right, up, down }
 
-/// Simpul pohon tata letak panel dalam satu tab.
-sealed class PaneNode {
-  const PaneNode();
+/// Sisi panel saat menjatuhkan tab yang diseret.
+enum DropSide { left, right, top, bottom }
 
-  List<Session> get sessions;
-  int get count;
-  bool contains(Session session);
-
-  PaneNode split(Session target, Axis axis, Session added);
-  PaneNode? remove(Session target);
-  PaneNode resize(PaneSplit target, double ratio);
-  PaneNode clone(Session Function(Session) cloneSession);
-  Map<Session, Rect> layoutRects([
-    Rect bounds = const Rect.fromLTWH(0, 0, 1, 1),
-  ]);
+/// Isi satu panel daun: sesi terminal atau pemilih sesi inline.
+sealed class PaneItem {
+  FocusNode get focus;
 }
 
-/// Daun pohon yang berisi satu sesi terminal.
-class PaneLeaf extends PaneNode {
-  const PaneLeaf(this.session);
+/// Panel yang berisi satu sesi terminal aktif.
+class SessionItem extends PaneItem {
+  SessionItem(this.session);
 
   final Session session;
 
   @override
-  List<Session> get sessions => [session];
+  FocusNode get focus => session.focus;
+}
+
+/// Panel kosong berisi pemilih sesi inline.
+class PickerItem extends PaneItem {
+  PickerItem();
+
+  final key = GlobalKey();
+
+  @override
+  final focus = FocusNode();
+
+  bool _disposed = false;
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    focus.dispose();
+  }
+}
+
+/// Simpul pohon tata letak panel dalam satu tab.
+sealed class PaneNode {
+  const PaneNode();
+
+  List<PaneItem> get items;
+  List<Session> get sessions => [
+    for (final i in items)
+      if (i is SessionItem) i.session,
+  ];
+  int get count;
+  bool contains(PaneItem item);
+  SessionItem? findSession(Session session);
+
+  PaneNode split(
+    PaneItem target,
+    Axis axis,
+    PaneNode added, {
+    bool insertFirst = false,
+  });
+  PaneNode replace(PaneItem target, PaneNode replacement);
+  PaneNode? remove(PaneItem target);
+  PaneNode resize(PaneSplit target, double ratio);
+  PaneNode clone(PaneItem Function(PaneItem) cloneItem);
+  Map<PaneItem, Rect> layoutRects([
+    Rect bounds = const Rect.fromLTWH(0, 0, 1, 1),
+  ]);
+}
+
+/// Daun pohon yang berisi satu [PaneItem].
+class PaneLeaf extends PaneNode {
+  const PaneLeaf(this.item);
+
+  final PaneItem item;
+
+  @override
+  List<PaneItem> get items => [item];
 
   @override
   int get count => 1;
 
   @override
-  bool contains(Session session) => this.session == session;
+  bool contains(PaneItem item) => this.item == item;
 
   @override
-  PaneNode split(Session target, Axis axis, Session added) {
-    if (session != target) return this;
-    return PaneSplit(axis: axis, first: this, second: PaneLeaf(added));
+  SessionItem? findSession(Session session) =>
+      item is SessionItem && (item as SessionItem).session == session
+      ? item as SessionItem
+      : null;
+
+  @override
+  PaneNode split(
+    PaneItem target,
+    Axis axis,
+    PaneNode added, {
+    bool insertFirst = false,
+  }) {
+    if (item != target) return this;
+    return insertFirst
+        ? PaneSplit(axis: axis, first: added, second: this)
+        : PaneSplit(axis: axis, first: this, second: added);
   }
 
   @override
-  PaneNode? remove(Session target) => session == target ? null : this;
+  PaneNode replace(PaneItem target, PaneNode replacement) =>
+      item == target ? replacement : this;
+
+  @override
+  PaneNode? remove(PaneItem target) => item == target ? null : this;
 
   @override
   PaneNode resize(PaneSplit target, double ratio) => this;
 
   @override
-  PaneNode clone(Session Function(Session) cloneSession) =>
-      PaneLeaf(cloneSession(session));
+  PaneNode clone(PaneItem Function(PaneItem) cloneItem) =>
+      PaneLeaf(cloneItem(item));
 
   @override
-  Map<Session, Rect> layoutRects([
+  Map<PaneItem, Rect> layoutRects([
     Rect bounds = const Rect.fromLTWH(0, 0, 1, 1),
-  ]) => {session: bounds};
+  ]) => {item: bounds};
 }
 
 /// Simpul belah yang membagi ruang menjadi dua anak secara mendatar atau tegak.
@@ -89,18 +153,31 @@ class PaneSplit extends PaneNode {
   final Object _id;
 
   @override
-  List<Session> get sessions => [...first.sessions, ...second.sessions];
+  List<PaneItem> get items => [...first.items, ...second.items];
 
   @override
   int get count => first.count + second.count;
 
   @override
-  bool contains(Session session) =>
-      first.contains(session) || second.contains(session);
+  bool contains(PaneItem item) => first.contains(item) || second.contains(item);
 
   @override
-  PaneNode split(Session target, Axis axis, Session added) {
-    final nextFirst = first.split(target, axis, added);
+  SessionItem? findSession(Session session) =>
+      first.findSession(session) ?? second.findSession(session);
+
+  @override
+  PaneNode split(
+    PaneItem target,
+    Axis axis,
+    PaneNode added, {
+    bool insertFirst = false,
+  }) {
+    final nextFirst = first.split(
+      target,
+      axis,
+      added,
+      insertFirst: insertFirst,
+    );
     if (!identical(nextFirst, first)) {
       return PaneSplit._(
         _id,
@@ -110,7 +187,12 @@ class PaneSplit extends PaneNode {
         ratio: ratio,
       );
     }
-    final nextSecond = second.split(target, axis, added);
+    final nextSecond = second.split(
+      target,
+      axis,
+      added,
+      insertFirst: insertFirst,
+    );
     if (!identical(nextSecond, second)) {
       return PaneSplit._(
         _id,
@@ -124,7 +206,32 @@ class PaneSplit extends PaneNode {
   }
 
   @override
-  PaneNode? remove(Session target) {
+  PaneNode replace(PaneItem target, PaneNode replacement) {
+    final nextFirst = first.replace(target, replacement);
+    if (!identical(nextFirst, first)) {
+      return PaneSplit._(
+        _id,
+        axis: axis,
+        first: nextFirst,
+        second: second,
+        ratio: ratio,
+      );
+    }
+    final nextSecond = second.replace(target, replacement);
+    if (!identical(nextSecond, second)) {
+      return PaneSplit._(
+        _id,
+        axis: axis,
+        first: first,
+        second: nextSecond,
+        ratio: ratio,
+      );
+    }
+    return this;
+  }
+
+  @override
+  PaneNode? remove(PaneItem target) {
     final nextFirst = first.remove(target);
     final nextSecond = second.remove(target);
     if (nextFirst == null) return nextSecond;
@@ -167,15 +274,15 @@ class PaneSplit extends PaneNode {
   }
 
   @override
-  PaneNode clone(Session Function(Session) cloneSession) => PaneSplit(
+  PaneNode clone(PaneItem Function(PaneItem) cloneItem) => PaneSplit(
     axis: axis,
-    first: first.clone(cloneSession),
-    second: second.clone(cloneSession),
+    first: first.clone(cloneItem),
+    second: second.clone(cloneItem),
     ratio: ratio,
   );
 
   @override
-  Map<Session, Rect> layoutRects([
+  Map<PaneItem, Rect> layoutRects([
     Rect bounds = const Rect.fromLTWH(0, 0, 1, 1),
   ]) {
     final Rect firstBounds;
@@ -206,37 +313,85 @@ class PaneSplit extends PaneNode {
   }
 }
 
-/// Satu tab ruang kerja yang menampung satu atau banyak panel terminal.
+/// Satu tab ruang kerja yang menampung satu atau banyak panel.
 class WorkspaceTab {
-  WorkspaceTab(Session initial) : root = PaneLeaf(initial), focused = initial;
+  WorkspaceTab(Session initial) : this.item(SessionItem(initial));
+
+  WorkspaceTab.item(PaneItem initial)
+    : root = PaneLeaf(initial),
+      focused = initial;
 
   WorkspaceTab.tree({required this.root, required this.focused})
     : assert(root.contains(focused));
 
   final key = GlobalKey();
   PaneNode root;
-  Session focused;
+  PaneItem focused;
 
+  List<PaneItem> get items => root.items;
   List<Session> get sessions => root.sessions;
   int get count => root.count;
   bool get isSplit => root is PaneSplit;
+  Session? get focusedSession =>
+      focused is SessionItem ? (focused as SessionItem).session : null;
 
-  void split(Session target, Axis axis, Session added) {
-    final next = root.split(target, axis, added);
+  SessionItem? itemOf(Session session) => root.findSession(session);
+
+  void split(
+    PaneItem target,
+    Axis axis,
+    PaneItem added, {
+    bool insertFirst = false,
+  }) => splitWithNode(
+    target,
+    axis,
+    PaneLeaf(added),
+    insertFirst: insertFirst,
+    nextFocus: added,
+  );
+
+  void splitWithNode(
+    PaneItem target,
+    Axis axis,
+    PaneNode added, {
+    bool insertFirst = false,
+    PaneItem? nextFocus,
+  }) {
+    final next = root.split(target, axis, added, insertFirst: insertFirst);
     if (identical(next, root)) return;
     root = next;
-    focused = added;
+    final candidate = nextFocus ?? added.items.first;
+    focused = next.contains(candidate) ? candidate : next.items.first;
+  }
+
+  void replace(PaneItem target, PaneItem replacement) =>
+      replaceWithNode(target, PaneLeaf(replacement), nextFocus: replacement);
+
+  void replaceWithNode(
+    PaneItem target,
+    PaneNode replacement, {
+    PaneItem? nextFocus,
+  }) {
+    final next = root.replace(target, replacement);
+    if (identical(next, root)) return;
+    root = next;
+    if (target is PickerItem) target.dispose();
+    final candidate = nextFocus ?? replacement.items.first;
+    focused = next.contains(candidate) ? candidate : next.items.first;
   }
 
   /// Menghapus [target]. Mengembalikan `true` bila tab menjadi kosong.
-  bool remove(Session target) {
+  bool remove(PaneItem target, {bool disposePicker = true}) {
     if (!root.contains(target)) return false;
     final oldRects = focused == target ? root.layoutRects() : null;
     final next = root.remove(target);
+    if (disposePicker && target is PickerItem) {
+      target.dispose();
+    }
     if (next == null) return true;
     root = next;
     if (!next.contains(focused)) {
-      final remaining = next.sessions;
+      final remaining = next.items;
       if (oldRects != null && oldRects.containsKey(target)) {
         final targetCenter = oldRects[target]!.center;
         remaining.sort((a, b) {
@@ -250,21 +405,36 @@ class WorkspaceTab {
     return false;
   }
 
+  bool removeSession(Session session) {
+    final item = itemOf(session);
+    if (item == null) return false;
+    return remove(item);
+  }
+
+  void disposePickers() {
+    for (final item in items) {
+      if (item is PickerItem) item.dispose();
+    }
+  }
+
   void resize(PaneSplit split, double ratio) {
     root = root.resize(split, ratio);
   }
 
-  /// Menata ulang panel ke susunan [preset] tanpa menghapus sesi yang ada.
-  bool applyPreset(PanePreset preset, Session Function() create) {
+  /// Menata ulang panel ke susunan [preset] tanpa menghapus item yang ada.
+  bool applyPreset(PanePreset preset, PaneItem Function() create) {
     final target = switch (preset) {
       PanePreset.twoHorizontal || PanePreset.twoVertical => 2,
       PanePreset.three => 3,
       PanePreset.fourGrid => 4,
     };
-    final list = sessions;
+    final list = items;
     if (list.length > target) return false;
+    PaneItem? firstAdded;
     while (list.length < target) {
-      list.add(create());
+      final item = create();
+      firstAdded ??= item;
+      list.add(item);
     }
     root = switch (preset) {
       PanePreset.twoHorizontal => PaneSplit(
@@ -300,20 +470,21 @@ class WorkspaceTab {
         ),
       ),
     };
+    if (firstAdded != null) focused = firstAdded;
     return true;
   }
 
-  PaneNode cloneTree(Session Function(Session) clone) => root.clone(clone);
+  PaneNode cloneTree(PaneItem Function(PaneItem) clone) => root.clone(clone);
 
   /// Menemukan panel tetangga terdekat di arah [dir] dari panel aktif.
-  Session? neighbor(MoveDirection dir) {
+  PaneItem? neighbor(MoveDirection dir) {
     final rects = root.layoutRects();
     final cur = rects[focused];
     if (cur == null) return null;
     const eps = 1e-6;
 
     final candidates =
-        <({Session session, double primary, double perp, double overlap})>[];
+        <({PaneItem item, double primary, double perp, double overlap})>[];
     for (final entry in rects.entries) {
       if (entry.key == focused) continue;
       final r = entry.value;
@@ -343,7 +514,7 @@ class WorkspaceTab {
           overlap = _overlap(cur.left, cur.right, r.left, r.right);
       }
       candidates.add((
-        session: entry.key,
+        item: entry.key,
         primary: primary < 0 ? 0 : primary,
         perp: perp,
         overlap: overlap,
@@ -364,7 +535,7 @@ class WorkspaceTab {
       if (perpCmp != 0) return perpCmp;
       return b.overlap.compareTo(a.overlap);
     });
-    return candidates.first.session;
+    return candidates.first.item;
   }
 
   static double _overlap(double a0, double a1, double b0, double b1) {
@@ -391,13 +562,13 @@ class SplitPaneView extends StatelessWidget {
   final Color dividerColor;
   final Color activeDividerColor;
   final void Function(PaneSplit split, double ratio) onResize;
-  final Widget Function(BuildContext context, Session session) paneBuilder;
+  final Widget Function(BuildContext context, PaneItem item) paneBuilder;
 
   @override
   Widget build(BuildContext context) {
     switch (node) {
-      case PaneLeaf(:final session):
-        return paneBuilder(context, session);
+      case PaneLeaf(:final item):
+        return paneBuilder(context, item);
       case final PaneSplit split:
         final isHorizontal = split.axis == Axis.horizontal;
         final firstFlex = (split.ratio * 1000).round().clamp(1, 999);
