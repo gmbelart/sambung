@@ -13,5 +13,11 @@ codesign --verify --deep --strict "$app"
 ditto "$app" "$work/Sambung.app"
 ln -s /Applications "$work/Applications"
 mkdir -p dist
-hdiutil create -volname Sambung -srcfolder "$work" -fs HFS+ -format UDZO -ov \
-  "dist/Sambung-$version-Mac.dmg"
+# Di mesin GitHub, hdiutil kadang gagal sesaat dengan "Resource busy".
+for attempt in 1 2 3 4 5; do
+  hdiutil create -volname Sambung -srcfolder "$work" -fs HFS+ -format UDZO -ov \
+    "dist/Sambung-$version-Mac.dmg" && exit 0
+  sleep $((attempt * 5))
+done
+echo "File .dmg gagal dibuat" >&2
+exit 1
