@@ -125,7 +125,13 @@ jobs:
           bin=$RUNNER_TEMP/uji/bin
           [ "$RUNNER_OS" != Windows ] || bin=$(cygpath -u "$RUNNER_TEMP")/uji/Scripts
           "$bin/python" -m pip install -q setuptools wheel
-          "$bin/python" -m pip install -q asyncssh==2.25.0 pyautogui==0.9.54 pillow
+          if [ "$RUNNER_OS" = macOS ]; then
+            # Tanpa --no-deps, seluruh pyobjc ikut dibangun selama 4 menit.
+            "$bin/python" -m pip install -q asyncssh==2.25.0 pillow pyobjc-framework-Quartz rubicon-objc
+            "$bin/python" -m pip install -q --no-deps pyautogui==0.9.54 pyscreeze pytweening pymsgbox mouseinfo pyperclip
+          else
+            "$bin/python" -m pip install -q asyncssh==2.25.0 pyautogui==0.9.54 pillow
+          fi
           echo "PY=$bin/python" >> "$GITHUB_ENV"
       - name: Pasang dan jalankan di Ubuntu
         if: runner.os == 'Linux'
@@ -164,6 +170,8 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           sw_vers; uname -m
+          # Layar mesin uji bisa tertidur di tengah pengujian.
+          caffeinate -d -i -u -t 900 &
           hdiutil attach dist/*.dmg -nobrowse -mountpoint /tmp/sambung-dmg
           ls -la /tmp/sambung-dmg
           ditto /tmp/sambung-dmg/Sambung.app /Applications/Sambung.app

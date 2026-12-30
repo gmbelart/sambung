@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'theme.dart';
 import 'vault.dart';
 
 /// Menampilkan recovery key baru. Kodenya baru berlaku setelah pengguna
@@ -65,6 +66,7 @@ class _SaveRecoveryDialogState extends State<SaveRecoveryDialog> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontFamily: 'monospace',
+                      fontFamilyFallback: monoFallback,
                       fontSize: 20,
                       height: 1.6,
                     ),

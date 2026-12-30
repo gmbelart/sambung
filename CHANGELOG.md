@@ -11,6 +11,10 @@ Rilis pertama.
   dan Mac.
 - Simpan daftar server SSH di brankas terenkripsi yang dibuka dengan satu
   master password.
+- Recovery key, kode cadangan untuk membuka brankas kalau master password
+  lupa.
+- Sinkronkan brankas antar perangkat lewat repo GitHub private milik sendiri.
+  Isinya sudah terenkripsi sebelum dikirim.
 - Buka brankas lebih cepat dengan sidik jari atau kunci layar di Android, dan
   lewat keyring login di Ubuntu.
 - Masuk dengan password atau private key, dan sidik jari server diperiksa
