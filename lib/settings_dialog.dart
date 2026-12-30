@@ -1,18 +1,23 @@
 import 'package:flutter/material.dart';
 
 import 'prefs.dart';
+import 'quick_unlock.dart';
 import 'terminal_page.dart';
 import 'theme.dart';
+import 'vault.dart';
 
 /// Pengaturan tampilan. Semua perubahan langsung berlaku.
 class SettingsDialog extends StatelessWidget {
-  const SettingsDialog(this.prefs, {super.key});
+  const SettingsDialog(this.prefs, {super.key, this.quick, this.vault});
 
   final Prefs prefs;
+  final QuickUnlock? quick;
+  final Vault? vault;
 
   static final _shortcuts = [
     ('Cari sesi, host, atau perintah', '${appKeys}K'),
-    ('Sambungan baru', '${appKeys}T'),
+    ('Terminal lokal baru', '${appKeys}T'),
+    ('Daftar host', hostKeys),
     ('Tutup sesi', '${appKeys}W'),
     ('Pindah sesi', 'Ctrl+Tab'),
     ('Ke sesi nomor 1 sampai 9', '${isMac ? 'Cmd' : 'Alt'}+1 ... 9'),
@@ -27,7 +32,7 @@ class SettingsDialog extends StatelessWidget {
       final text = Theme.of(context).textTheme;
       final t = terminalThemes[prefs.terminalTheme]!;
       return AlertDialog(
-        title: const Text('Tampilan'),
+        title: const Text('Pengaturan'),
         content: SizedBox(
           width: 440,
           child: SingleChildScrollView(
@@ -116,6 +121,8 @@ class SettingsDialog extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (quick != null && quick!.supported && vault != null)
+                  _QuickUnlockSwitch(quick!, vault!),
                 if (isTouch)
                   const Text(
                     'Di terminal, cubit dengan dua jari untuk mengubah ukuran '
@@ -151,5 +158,49 @@ class SettingsDialog extends StatelessWidget {
         ],
       );
     },
+  );
+}
+
+class _QuickUnlockSwitch extends StatefulWidget {
+  const _QuickUnlockSwitch(this.quick, this.vault);
+
+  final QuickUnlock quick;
+  final Vault vault;
+
+  @override
+  State<_QuickUnlockSwitch> createState() => _QuickUnlockSwitchState();
+}
+
+class _QuickUnlockSwitchState extends State<_QuickUnlockSwitch> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _set(bool on) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await (on ? widget.quick.enable(widget.vault) : widget.quick.disable());
+    } on QuickUnlockCancelled {
+      // Batal: sakelarnya tetap seperti semula.
+    } on QuickUnlockFailed catch (e) {
+      _error = e.message;
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(widget.quick.label),
+    subtitle: Text(
+      _error ?? widget.quick.explanation,
+      style: _error == null
+          ? null
+          : TextStyle(color: Theme.of(context).colorScheme.error),
+    ),
+    value: widget.quick.enabled,
+    onChanged: _busy ? null : _set,
   );
 }

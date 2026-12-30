@@ -19,6 +19,7 @@ class Prefs extends ChangeNotifier {
       if (terminalThemes.containsKey(j['terminalTheme'])) {
         _terminalTheme = j['terminalTheme'] as String;
       }
+      _quickUnlock = j['quickUnlock'] as bool? ?? _quickUnlock;
       _pinned.addAll((j['pinned'] as List? ?? []).cast<String>());
       _recent.addAll((j['recent'] as List? ?? []).cast<String>());
     } catch (_) {
@@ -32,6 +33,7 @@ class Prefs extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.system;
   double _fontSize = defaultFont;
   String _terminalTheme = terminalThemes.keys.first;
+  bool _quickUnlock = true;
   final _pinned = <String>{};
   final _recent = <String>[];
   Future<void> _pending = Future.value();
@@ -39,6 +41,7 @@ class Prefs extends ChangeNotifier {
   ThemeMode get themeMode => _themeMode;
   double get fontSize => _fontSize;
   String get terminalTheme => _terminalTheme;
+  bool get quickUnlock => _quickUnlock;
   bool isPinned(String id) => _pinned.contains(id);
 
   /// Id host yang terakhir dibuka, terbaru lebih dulu.
@@ -46,6 +49,7 @@ class Prefs extends ChangeNotifier {
 
   set themeMode(ThemeMode v) => _change(() => _themeMode = v);
   set terminalTheme(String v) => _change(() => _terminalTheme = v);
+  set quickUnlock(bool v) => _change(() => _quickUnlock = v);
   set fontSize(double v) {
     final next = v.clamp(minFont, maxFont).toDouble();
     if (next != _fontSize) _change(() => _fontSize = next);
@@ -71,6 +75,7 @@ class Prefs extends ChangeNotifier {
       'themeMode': _themeMode.name,
       'fontSize': _fontSize,
       'terminalTheme': _terminalTheme,
+      'quickUnlock': _quickUnlock,
       'pinned': _pinned.toList(),
       'recent': _recent,
     });

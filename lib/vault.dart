@@ -144,6 +144,17 @@ class OpenedVault {
     }
     return OpenedVault._(dataKey, wrap, await _readHosts(json, dataKey));
   }
+
+  /// Dengan kunci yang disimpan perangkat ini, tanpa master password.
+  static Future<OpenedVault> withKey(String text, List<int> dataKey) async {
+    final json = _parse(text);
+    try {
+      final hosts = await _readHosts(json, dataKey);
+      return OpenedVault._(dataKey, json['wrap'], hosts);
+    } on SecretBoxAuthenticationError {
+      throw WrongPassword();
+    }
+  }
 }
 
 Map<String, dynamic> _parse(String text) {
@@ -208,9 +219,26 @@ class Vault extends ChangeNotifier {
     return vault;
   }
 
+  /// Rahasia yang membuka seluruh brankas. Hanya untuk penyimpanan aman milik
+  /// sistem, tidak pernah untuk file biasa atau sinkronisasi.
+  List<int> get deviceKey => List.unmodifiable(_dataKey);
+
   static Future<Vault> unlock(File file, String password) async {
     final text = await file.readAsString();
-    final opened = await OpenedVault.withPassword(text, password);
+    return _opened(file, text, await OpenedVault.withPassword(text, password));
+  }
+
+  /// Melempar [WrongPassword] bila kuncinya bukan milik brankas ini.
+  static Future<Vault> unlockWithKey(File file, List<int> dataKey) async {
+    final text = await file.readAsString();
+    return _opened(file, text, await OpenedVault.withKey(text, dataKey));
+  }
+
+  static Future<Vault> _opened(
+    File file,
+    String text,
+    OpenedVault opened,
+  ) async {
     final local = _parse(text)['local'];
     final sync = local == null
         ? null

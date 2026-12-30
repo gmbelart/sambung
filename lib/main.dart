@@ -6,7 +6,9 @@ import 'package:path_provider/path_provider.dart';
 import 'github.dart';
 import 'home_page.dart';
 import 'prefs.dart';
+import 'quick_unlock.dart';
 import 'sync.dart';
+import 'terminal_page.dart';
 import 'theme.dart';
 import 'unlock_page.dart';
 import 'vault.dart';
@@ -35,6 +37,8 @@ class SambungApp extends StatefulWidget {
 class _SambungAppState extends State<SambungApp> {
   final _github = GitHub();
   late final AppLifecycleListener _lifecycle;
+  late final _quick = QuickUnlock(widget.prefs);
+  bool _wasLocked = false;
   SyncService? _sync;
   Future<void> _closing = Future.value();
 
@@ -54,31 +58,46 @@ class _SambungAppState extends State<SambungApp> {
       setState(() => _sync = SyncService(vault, _github));
 
   void _lock() => setState(() {
-    _closing = _sync!.stop();
+    _wasLocked = true;
+    // Kunci yang gagal dihapus tidak boleh menahan layar kunci.
+    _closing = Future.wait([_sync!.stop(), _quick.locked().catchError((_) {})]);
     _sync = null;
   });
 
   @override
   Widget build(BuildContext context) {
     final sync = _sync;
+    Widget unlock([FocusNode? focus]) => UnlockPage(
+      file: widget.file,
+      github: _github,
+      ready: _closing,
+      quick: _quick,
+      auto: !_wasLocked,
+      onUnlocked: _open,
+      focus: focus,
+    );
+    // Di desktop terminal lokal tetap hidup saat brankas terkunci.
+    final unlockOnly = !hasLocalShell && sync == null;
     return ListenableBuilder(
       listenable: widget.prefs,
       builder: (context, _) => MaterialApp(
         // Kunci baru saat terkunci supaya semua dialog ikut tertutup.
-        key: ValueKey(sync == null),
+        key: ValueKey(unlockOnly),
         title: 'Sambung',
         debugShowCheckedModeBanner: false,
         theme: appTheme(Brightness.light),
         darkTheme: appTheme(Brightness.dark),
         themeMode: widget.prefs.themeMode,
-        home: sync == null
-            ? UnlockPage(
-                file: widget.file,
-                github: _github,
-                ready: _closing,
-                onUnlocked: _open,
-              )
-            : HomePage(sync: sync, prefs: widget.prefs, onLock: _lock),
+        home: unlockOnly
+            ? unlock()
+            : HomePage(
+                sync: sync,
+                prefs: widget.prefs,
+                quick: _quick,
+                onLock: _lock,
+                unlock: unlock,
+                startLocal: hasLocalShell,
+              ),
       ),
     );
   }

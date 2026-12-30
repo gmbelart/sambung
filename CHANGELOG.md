@@ -7,8 +7,12 @@ teratas selalu versi terbaru.
 
 Rilis pertama.
 
+- Terminal lokal langsung terbuka saat aplikasi dimulai di Ubuntu, Windows,
+  dan Mac.
 - Simpan daftar server SSH di brankas terenkripsi yang dibuka dengan satu
   master password.
+- Buka brankas lebih cepat dengan sidik jari atau kunci layar di Android, dan
+  lewat keyring login di Ubuntu.
 - Masuk dengan password atau private key, dan sidik jari server diperiksa
   setiap kali tersambung.
 - Buka banyak sesi terminal sekaligus dalam tab.
@@ -16,4 +20,4 @@ Rilis pertama.
 - Cari server dan kelompokkan dalam grup.
 - Tampilan terang dan gelap, tiga pilihan warna terminal, dan ukuran huruf
   yang bisa diubah.
-- Tersedia untuk Ubuntu, Windows, dan Mac.
+- Tersedia untuk Ubuntu, Windows, Mac, dan Android.

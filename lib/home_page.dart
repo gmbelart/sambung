@@ -4,8 +4,10 @@ import 'package:flutter/services.dart';
 import 'host_dialog.dart';
 import 'hosts_page.dart';
 import 'key_bar.dart';
+import 'local_session.dart';
 import 'palette.dart';
 import 'prefs.dart';
+import 'quick_unlock.dart';
 import 'settings_dialog.dart';
 import 'sync.dart';
 import 'sync_dialog.dart';
@@ -20,11 +22,22 @@ class HomePage extends StatefulWidget {
     required this.sync,
     required this.prefs,
     required this.onLock,
+    this.quick,
+    this.unlock,
+    this.startLocal = false,
   });
 
-  final SyncService sync;
+  /// Null selama brankas terkunci. Terminal lokal tetap bisa dipakai.
+  final SyncService? sync;
   final Prefs prefs;
   final VoidCallback onLock;
+  final QuickUnlock? quick;
+
+  /// Pengganti daftar host selama terkunci. Wajib bila [sync] bisa null.
+  final Widget Function(FocusNode focus)? unlock;
+
+  /// Langsung membuka terminal lokal.
+  final bool startLocal;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -36,18 +49,44 @@ class _HomePageState extends State<HomePage> {
   final _stackKey = GlobalKey();
 
   /// Sesi host belum tersimpan yang tawaran simpannya sudah ditutup.
-  final _dismissed = <Session>{};
+  final _dismissed = <SshSession>{};
 
   /// Sesi yang tampil, null untuk daftar host.
   Session? _active;
 
-  Vault get _vault => widget.sync.vault;
+  bool get _locked => widget.sync == null;
+
+  /// Hanya dipakai saat brankas terbuka.
+  Vault get _vault => widget.sync!.vault;
   Prefs get _prefs => widget.prefs;
 
   List<String> get _groups => {
     for (final h in _vault.hosts)
       if (h.group.isNotEmpty) h.group,
   }.toList()..sort();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.startLocal) _openLocal();
+  }
+
+  @override
+  void didUpdateWidget(HomePage old) {
+    super.didUpdateWidget(old);
+    if (_locked && old.sync != null) {
+      // Sesi SSH memegang isi brankas, terminal lokal tidak.
+      final ssh = _sessions.whereType<SshSession>().toList();
+      for (final s in ssh) {
+        _sessions.remove(s);
+        s.close();
+      }
+      _dismissed.clear();
+      if (ssh.contains(_active)) _active = null;
+    }
+    // Isi tab Host berganti, jadi fokusnya perlu dipasang lagi.
+    if (_locked != (old.sync == null) && _active == null) _focusActive();
+  }
 
   @override
   void dispose() {
@@ -119,6 +158,11 @@ class _HomePageState extends State<HomePage> {
 
   void _select(Session? s) {
     setState(() => _active = s);
+    _focusActive();
+  }
+
+  void _focusActive() {
+    final s = _active;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _active != s) return;
       if (s != null) {
@@ -131,8 +175,14 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  void _openLocal() {
+    final s = LocalSession(onExit: _close);
+    _sessions.add(s);
+    _select(s);
+  }
+
   void _connect(Host host) {
-    final s = Session(host, _vault, _confirmHostKey, _askSecret);
+    final s = SshSession(host, _vault, _confirmHostKey, _askSecret);
     _sessions.add(s);
     if (s.saved) _prefs.opened(host.id);
     _select(s);
@@ -180,20 +230,19 @@ class _HomePageState extends State<HomePage> {
 
   /// Nomor urut bila satu host dibuka beberapa kali.
   String _title(Session s) {
-    final same = _sessions.where((o) => o.host.id == s.host.id).toList();
-    return same.length < 2
-        ? s.host.label
-        : '${s.host.label} (${same.indexOf(s) + 1})';
+    final same = _sessions.where((o) => o.id == s.id).toList();
+    return same.length < 2 ? s.label : '${s.label} (${same.indexOf(s) + 1})';
   }
 
   Future<void> _lock() async {
     final open = _sessions
+        .whereType<SshSession>()
         .where((s) => s.status == SessionStatus.connected)
         .length;
     if (open == 0 ||
         await _ask(
           'Kunci dan putuskan?',
-          '$open sesi yang masih tersambung akan diputus.',
+          '$open sesi SSH yang masih tersambung akan diputus.',
           'Kunci',
           danger: true,
         )) {
@@ -203,7 +252,7 @@ class _HomePageState extends State<HomePage> {
 
   // Host
 
-  Future<void> _edit({Host? host, bool isNew = false, Session? from}) async {
+  Future<void> _edit({Host? host, bool isNew = false, SshSession? from}) async {
     final result = await HostDialog.show(
       context,
       host: host,
@@ -222,7 +271,7 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  void _editSession(Session s) {
+  void _editSession(SshSession s) {
     final h = _vault.hosts.where((h) => h.id == s.host.id).firstOrNull;
     if (h != null) {
       _edit(host: h, from: s);
@@ -298,7 +347,8 @@ class _HomePageState extends State<HomePage> {
 
   void _settings() => showDialog<void>(
     context: context,
-    builder: (_) => SettingsDialog(_prefs),
+    builder: (_) =>
+        SettingsDialog(_prefs, quick: widget.quick, vault: widget.sync?.vault),
   );
 
   Future<void> _palette() async {
@@ -307,7 +357,7 @@ class _HomePageState extends State<HomePage> {
       builder: (_) => CommandPalette(
         typed: (text) {
           final t = Target.parse(text);
-          return t == null
+          return t == null || _locked
               ? null
               : Command(
                   'Sambungkan ke ${t.address}',
@@ -325,17 +375,23 @@ class _HomePageState extends State<HomePage> {
                 () => _select(s),
                 subtitle: 'Sesi terbuka',
               ),
-          for (final h in _vault.hosts)
-            Command(
-              h.label,
-              Icons.dns_outlined,
-              () => _connect(h),
-              subtitle: '${h.username}@${h.address}',
-            ),
-          Command('Host baru', Icons.add, _edit),
-          Command('Daftar host', Icons.grid_view, () => _select(null)),
-          Command('Tampilan', Icons.tune, _settings),
-          Command('Kunci brankas', Icons.lock_outline, _lock),
+          if (hasLocalShell)
+            Command('Terminal lokal baru', Icons.terminal, _openLocal),
+          if (_locked)
+            Command('Buka brankas', Icons.lock_open, () => _select(null))
+          else ...[
+            for (final h in _vault.hosts)
+              Command(
+                h.label,
+                Icons.dns_outlined,
+                () => _connect(h),
+                subtitle: '${h.username}@${h.address}',
+              ),
+            Command('Host baru', Icons.add, _edit),
+            Command('Daftar host', Icons.grid_view, () => _select(null)),
+          ],
+          Command('Pengaturan', Icons.tune, _settings),
+          if (!_locked) Command('Kunci brankas', Icons.lock_outline, _lock),
         ],
       ),
     );
@@ -356,7 +412,12 @@ class _HomePageState extends State<HomePage> {
       run = () => _step(shift ? -1 : 1);
     } else if ((isMac ? cmd : ctrl) && !alt) {
       if (app && k == LogicalKeyboardKey.keyK) run = _palette;
-      if (app && k == LogicalKeyboardKey.keyT) run = () => _select(null);
+      if (app && k == LogicalKeyboardKey.keyT) {
+        run = hasLocalShell ? _openLocal : () => _select(null);
+      }
+      if (app && shift && k == LogicalKeyboardKey.keyH) {
+        run = () => _select(null);
+      }
       if (app && k == LogicalKeyboardKey.keyW) {
         run = () {
           if (_active != null) _close(_active!);
@@ -411,13 +472,13 @@ class _HomePageState extends State<HomePage> {
                     listenable: s,
                     builder: (context, _) => ListTile(
                       selected: s == _active,
-                      leading: HostAvatar(s.host.label),
+                      leading: HostAvatar(s.label),
                       title: Text(
                         _title(s),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      subtitle: Text(_statusText(s.status)),
+                      subtitle: Text(s.statusText),
                       trailing: IconButton(
                         tooltip: 'Tutup ${_title(s)}',
                         icon: const Icon(Icons.close),
@@ -433,6 +494,18 @@ class _HomePageState extends State<HomePage> {
                         _select(s);
                       },
                     ),
+                  ),
+                if (hasLocalShell)
+                  ListTile(
+                    leading: const SizedBox(
+                      width: 40,
+                      child: Icon(Icons.terminal),
+                    ),
+                    title: const Text('Terminal lokal baru'),
+                    onTap: () {
+                      Navigator.pop(sheet);
+                      _openLocal();
+                    },
                   ),
                 ListTile(
                   leading: const SizedBox(width: 40, child: Icon(Icons.add)),
@@ -451,17 +524,19 @@ class _HomePageState extends State<HomePage> {
   }
 
   List<Widget> _globalActions() => [
-    if (widget.sync.github.configured) SyncButton(widget.sync),
+    if (widget.sync case final sync? when sync.github.configured)
+      SyncButton(sync),
     IconButton(
-      tooltip: 'Tampilan',
+      tooltip: 'Pengaturan',
       icon: const Icon(Icons.tune),
       onPressed: _settings,
     ),
-    IconButton(
-      tooltip: 'Kunci brankas (memutus semua sesi)',
-      icon: const Icon(Icons.lock_outline),
-      onPressed: _lock,
-    ),
+    if (!_locked)
+      IconButton(
+        tooltip: 'Kunci brankas (memutus semua sesi SSH)',
+        icon: const Icon(Icons.lock_outline),
+        onPressed: _lock,
+      ),
   ];
 
   Widget _tabBar() => Material(
@@ -473,7 +548,11 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(width: 8),
           _Tab(
             title: 'Host',
-            icon: const Icon(Icons.dns_outlined, size: 18),
+            tooltip: 'Daftar host ($hostKeys)',
+            icon: Icon(
+              _locked ? Icons.lock_outline : Icons.dns_outlined,
+              size: 18,
+            ),
             active: _active == null,
             onTap: () => _select(null),
           ),
@@ -487,16 +566,20 @@ class _HomePageState extends State<HomePage> {
                     listenable: s,
                     builder: (_, _) => _Tab(
                       title: _title(s),
-                      tooltip:
-                          '${s.host.username}@${s.host.address}, '
-                          '${_statusText(s.status).toLowerCase()}',
-                      icon: _StatusIcon(s.status),
+                      tooltip: '${s.subtitle}, ${s.statusText.toLowerCase()}',
+                      icon: _StatusIcon(s),
                       active: s == _active,
                       onTap: () => _select(s),
                       onClose: () => _close(s),
                     ),
                   ),
-                if (_active != null)
+                if (hasLocalShell)
+                  IconButton(
+                    tooltip: 'Terminal lokal baru (${appKeys}T)',
+                    icon: const Icon(Icons.add),
+                    onPressed: _openLocal,
+                  )
+                else if (_active != null)
                   IconButton(
                     tooltip: 'Sambungan baru (${appKeys}T)',
                     icon: const Icon(Icons.add),
@@ -520,7 +603,18 @@ class _HomePageState extends State<HomePage> {
   PreferredSizeWidget _mobileBar() {
     final s = _active;
     if (s == null) {
-      return AppBar(title: const Text('Host'), actions: _globalActions());
+      return AppBar(
+        title: const Text('Host'),
+        actions: [
+          if (hasLocalShell)
+            IconButton(
+              tooltip: 'Terminal lokal baru (${appKeys}T)',
+              icon: const Icon(Icons.terminal),
+              onPressed: _openLocal,
+            ),
+          ..._globalActions(),
+        ],
+      );
     }
     return AppBar(
       toolbarHeight: 52,
@@ -541,7 +635,7 @@ class _HomePageState extends State<HomePage> {
               mainAxisSize: MainAxisSize.min,
               spacing: 8,
               children: [
-                _StatusIcon(s.status),
+                _StatusIcon(s),
                 Flexible(
                   child: Text(
                     _title(s),
@@ -561,14 +655,15 @@ class _HomePageState extends State<HomePage> {
           onSelected: (run) => run(),
           itemBuilder: (_) => [
             PopupMenuItem(
-              value: () => _connect(s.host),
+              value: s is SshSession ? () => _connect(s.host) : _openLocal,
               child: const Text('Duplikat sesi'),
             ),
-            PopupMenuItem(
-              value: () => _editSession(s),
-              child: Text(s.saved ? 'Ubah host' : 'Simpan host'),
-            ),
-            PopupMenuItem(value: _settings, child: const Text('Tampilan')),
+            if (s is SshSession)
+              PopupMenuItem(
+                value: () => _editSession(s),
+                child: Text(s.saved ? 'Ubah host' : 'Simpan host'),
+              ),
+            PopupMenuItem(value: _settings, child: const Text('Pengaturan')),
             PopupMenuItem(
               value: () => _close(s),
               child: const Text('Tutup sesi'),
@@ -604,7 +699,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _saveOffer(Session s) => ListenableBuilder(
+  Widget _saveOffer(SshSession s) => ListenableBuilder(
     listenable: Listenable.merge([s, _vault]),
     builder: (context, _) {
       if (s.saved ||
@@ -652,7 +747,7 @@ class _HomePageState extends State<HomePage> {
         onKeyEvent: (_, event) => _onAppKey(event),
         child: Scaffold(
           appBar: narrow ? _mobileBar() : null,
-          floatingActionButton: narrow && active == null
+          floatingActionButton: narrow && active == null && !_locked
               ? FloatingActionButton.extended(
                   icon: const Icon(Icons.add),
                   label: const Text('Host baru'),
@@ -670,7 +765,7 @@ class _HomePageState extends State<HomePage> {
                 // terminal.
                 if (!narrow && !(isTouch && keyboardOpen && active != null))
                   _tabBar(),
-                if (active != null) _saveOffer(active),
+                if (active is SshSession) _saveOffer(active),
                 Expanded(
                   key: _stackKey,
                   child: IndexedStack(
@@ -678,17 +773,19 @@ class _HomePageState extends State<HomePage> {
                     children: [
                       ExcludeFocus(
                         excluding: active != null,
-                        child: HostsPage(
-                          vault: _vault,
-                          prefs: _prefs,
-                          searchFocus: _search,
-                          connected: (id) =>
-                              _sessions.where((s) => s.host.id == id).length,
-                          onConnect: _connect,
-                          onQuickConnect: _quickConnect,
-                          onAdd: _edit,
-                          onAction: _onAction,
-                        ),
+                        child: _locked
+                            ? widget.unlock!(_search)
+                            : HostsPage(
+                                vault: _vault,
+                                prefs: _prefs,
+                                searchFocus: _search,
+                                connected: (id) =>
+                                    _sessions.where((s) => s.id == id).length,
+                                onConnect: _connect,
+                                onQuickConnect: _quickConnect,
+                                onAdd: _edit,
+                                onAction: _onAction,
+                              ),
                       ),
                       for (final s in _sessions)
                         ExcludeFocus(
@@ -698,7 +795,7 @@ class _HomePageState extends State<HomePage> {
                             s,
                             prefs: _prefs,
                             onAppKey: _onAppKey,
-                            onEdit: () => _editSession(s),
+                            onEdit: () => _editSession(s as SshSession),
                             onClose: () => _close(s),
                           ),
                         ),
@@ -716,26 +813,19 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-String _statusText(SessionStatus s) => switch (s) {
-  SessionStatus.connecting => 'Menghubungkan',
-  SessionStatus.connected => 'Tersambung',
-  SessionStatus.ended => 'Selesai',
-  SessionStatus.failed => 'Gagal',
-};
-
 /// Bentuknya berbeda tiap keadaan, jadi tidak bergantung pada warna saja.
 class _StatusIcon extends StatelessWidget {
-  const _StatusIcon(this.status);
-  final SessionStatus status;
+  const _StatusIcon(this.session);
+  final Session session;
 
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     return Semantics(
-      label: _statusText(status),
+      label: session.statusText,
       child: SizedBox.square(
         dimension: 18,
-        child: switch (status) {
+        child: switch (session.status) {
           SessionStatus.connecting => const Padding(
             padding: EdgeInsets.all(2),
             child: CircularProgressIndicator(strokeWidth: 2),

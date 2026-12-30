@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -39,7 +41,44 @@ class TerminalInput with TextInputClient {
   /// sebentar.
   String? _before;
 
+  /// Urutan tombol yang belum tuntas: null untuk huruf yang masih di IME,
+  /// selain itu tombol yang menunggu huruf sebelumnya sampai.
+  final _queue = <VoidCallback?>[];
+  Timer? _late;
+
+  /// Huruf baru saja diserahkan ke IME, yang mengembalikannya belakangan.
+  void expectText() {
+    _queue.add(null);
+    _late?.cancel();
+    // IME boleh menelan huruf, misalnya aksen, jadi jangan menunggu terus.
+    _late = Timer(const Duration(milliseconds: 150), _flush);
+  }
+
+  /// Menjalankan [action] setelah huruf yang diketik sebelumnya terkirim.
+  /// Tanpa ini Enter bisa mendahului huruf terakhir saat mengetik cepat.
+  void afterText(VoidCallback action) =>
+      _queue.isEmpty ? action() : _queue.add(action);
+
+  void _textArrived() {
+    if (_queue.isEmpty) return;
+    _queue.removeAt(0);
+    while (_queue.isNotEmpty && _queue.first != null) {
+      _queue.removeAt(0)!();
+    }
+    if (_queue.isEmpty) _late?.cancel();
+  }
+
+  void _flush() {
+    final waiting = _queue.nonNulls.toList();
+    _queue.clear();
+    for (final action in waiting) {
+      action();
+    }
+  }
+
   void dispose() {
+    _late?.cancel();
+    _queue.clear();
     focus.removeListener(_focusChanged);
     _close();
     composing.dispose();
@@ -51,11 +90,14 @@ class TerminalInput with TextInputClient {
   void show() {
     if (!focus.hasFocus) return focus.requestFocus();
     if (_connection?.attached != true) {
+      final context = focus.context;
       _base = _blank;
       _before = null;
       _connection = TextInput.attach(
         this,
-        const TextInputConfiguration(
+        TextInputConfiguration(
+          // Wajib di Windows. Tanpa ini semua ketikan ditolak.
+          viewId: context == null ? null : View.maybeOf(context)?.viewId,
           inputType: TextInputType.emailAddress,
           keyboardAppearance: Brightness.dark,
           autocorrect: false,
@@ -102,6 +144,13 @@ class TerminalInput with TextInputClient {
 
   @override
   void updateEditingValue(TextEditingValue value) {
+    // IME bisa mengirim keadaan yang sama lebih dari sekali per tombol.
+    final changed = value.text != _base;
+    _update(value);
+    if (changed) _textArrived();
+  }
+
+  void _update(TextEditingValue value) {
     if (!live) {
       if (value.isComposingRangeValid && !value.composing.isCollapsed) {
         composing.value = value.composing.textInside(value.text);

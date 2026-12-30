@@ -38,6 +38,8 @@ mapfile -t libs < <(find "$app/lib" -name '*.so*' ! -name libapp.so)
 depends=$(cd "$work" && dpkg-shlibdeps -O -l"$app/lib" \
   "$app/sambung" "${libs[@]}" | sed -n 's/^shlibs:Depends=//p')
 [ -n "$depends" ]
+# Dimuat lewat dlopen, jadi tidak terbaca otomatis.
+depends="$depends, libegl1, libgles2"
 
 cat > "$root/DEBIAN/control" <<EOF
 Package: sambung

@@ -1,8 +1,8 @@
 """Menguji Sambung yang sudah terpasang lewat keyboard, seperti pengguna.
 
-Membuka aplikasi, membuat brankas, menyambung ke server SSH kecil di
-127.0.0.1, lalu mengirim satu perintah. Selesai dengan kode 0 bila server
-menerima perintah itu. Hanya untuk mesin uji yang belum punya brankas.
+Membuka aplikasi, menjalankan perintah di terminal lokal, membuat brankas, menyambung ke server SSH kecil di
+127.0.0.1, lalu mengirim satu perintah. Selesai dengan kode 0 bila kedua
+perintah benar-benar berjalan. Hanya untuk mesin uji yang belum punya brankas.
 
     python uji_aplikasi.py FOLDER_GAMBAR PERINTAH_BUKA...
 
@@ -44,13 +44,13 @@ async def shell(process):
     process.stdout.write("Halo dari server uji.\nuji@server:~$ ")
     while True:
         try:
-            line = (await process.stdin.readline()).strip()
-            break
-        except asyncssh.TerminalSizeChanged:
-            pass
-    received.append(line)
-    process.stdout.write(f"Perintah diterima: {line}\nuji@server:~$ ")
-    await asyncio.sleep(60)
+            line = await process.stdin.readline()
+        except (asyncssh.TerminalSizeChanged, asyncssh.BreakReceived):
+            continue
+        if not line:
+            return
+        received.append(line.strip())
+        process.stdout.write(f"Perintah diterima: {line.strip()}\nuji@server:~$ ")
 
 
 async def pump(reader, writer):
@@ -107,23 +107,35 @@ if not ready.wait(15):
 subprocess.Popen(sys.argv[2:])
 time.sleep(8)
 shot("1-terbuka")
+# Hasil perintah ditulis ke file, jadi terbukti dijalankan shell sungguhan.
+proof = shots.resolve() / "lokal.txt"
+write(f"echo terminal-lokal > {proof}")
+press("enter", wait=2)
+shot("2-terminal-lokal")
+local = proof.exists() and b"lokal" in proof.read_bytes().replace(b"\0", b"")
+print("terminal lokal:", "jalan" if local else "GAGAL", flush=True)
+pyautogui.hotkey("command" if sys.platform == "darwin" else "ctrl", "shift", "h")
+time.sleep(2)
 write(MASTER)
 # Tab pertama jatuh di tombol tampilkan password.
 press("tab", "tab")
 write(MASTER)
-shot("2-master-password")
+shot("3-master-password")
+if sys.platform == "linux":
+    # Mesin uji tidak punya keyring, jadi matikan "Ingat di komputer ini".
+    press("tab", "space", "tab", wait=0)
 press("enter", wait=6)
-shot("3-daftar-host")
+shot("4-daftar-host")
 write(f"{USER}@127.0.0.1:{PORT}")
 press("enter", wait=4)
-shot("4-identitas-server")
+shot("5-identitas-server")
 # Lewati Batal, lalu pilih Percaya.
 press("tab", "tab", "enter", wait=3)
 write(PASSWORD)
-shot("5-password")
+shot("6-password")
 press("enter", wait=4)
 write(COMMAND)
 press("enter", wait=2)
-shot("6-terminal")
+shot("7-terminal-ssh")
 print("diterima server:", received, flush=True)
-sys.exit(received != [COMMAND])
+sys.exit(not local or COMMAND not in received)

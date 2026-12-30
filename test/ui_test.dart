@@ -123,6 +123,19 @@ void main() {
       expect(sent.toString(), 'halo ');
     });
 
+    testWidgets('Windows butuh id jendela untuk menerima ketikan', (
+      tester,
+    ) async {
+      final i = input();
+      await tester.pumpWidget(
+        Focus(focusNode: i.focus, child: const SizedBox()),
+      );
+      i.show();
+      await tester.pump();
+      expect(tester.testTextInput.setClientArgs?['viewId'], tester.view.viewId);
+      i.dispose();
+    });
+
     testWidgets('hapus dan ganti kata', (_) async {
       final i = input();
       i.updateEditingValue(value('teh'));
@@ -148,6 +161,31 @@ void main() {
         i.updateEditingValue(value(typed));
       }
       expect(sent.toString(), typed);
+    });
+
+    testWidgets('Enter tidak mendahului huruf yang masih di IME', (
+      tester,
+    ) async {
+      final i = input(live: false);
+      void enter() => i.afterText(() => sent.write('!'));
+      i
+        ..expectText()
+        ..expectText();
+      enter();
+      i
+        ..expectText()
+        ..updateEditingValue(value('l'));
+      expect(sent.toString(), 'l');
+      i.updateEditingValue(value('ls'));
+      expect(sent.toString(), 'ls!');
+      i.updateEditingValue(value('lsx'));
+      enter();
+      expect(sent.toString(), 'ls!x!');
+      // Huruf yang ditelan IME tidak menahan tombol selamanya.
+      i.expectText();
+      enter();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(sent.toString(), 'ls!x!!');
     });
 
     testWidgets('IME desktop menahan teks sampai selesai', (_) async {
@@ -272,7 +310,7 @@ void main() {
       const Size(390, 844),
       hosts: [host('a', 'web')],
     );
-    final pane = Session(
+    final pane = SshSession(
       host('b', 'x'),
       (await tester.runAsync(
         () => Vault.create(File('${dir.path}/w.json'), 'p', kdf: fast),
