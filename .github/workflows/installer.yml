@@ -26,10 +26,6 @@ concurrency:
 
 env:
   FLUTTER_VERSION: 3.50.4
-  # Bukan rahasia. Isi lewat Settings > Secrets and variables > Variables.
-  DEFINES: >-
-    --dart-define=GITHUB_CLIENT_ID=${{ vars.SAMBUNG_CLIENT_ID }}
-    --dart-define=GITHUB_APP_SLUG=${{ vars.SAMBUNG_APP_SLUG }}
 
 defaults:
   run:
@@ -68,15 +64,15 @@ jobs:
       - run: flutter test
       - if: runner.os == 'Linux'
         run: |
-          flutter build linux --release $DEFINES
+          flutter build linux --release
           installer/linux/buat-deb.sh
       - if: runner.os == 'macOS'
         run: |
-          flutter build macos --release $DEFINES
+          flutter build macos --release
           lipo -archs build/macos/Build/Products/Release/Sambung.app/Contents/MacOS/Sambung
           installer/macos/buat-dmg.sh
       - if: runner.os == 'Windows'
-        run: flutter build windows --release $DEFINES
+        run: flutter build windows --release
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
