@@ -30,5 +30,8 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<!-- Impeller sangat lambat di Mac Intel yang diuji: ketikan sampai hilang. -->
+	<key>FLTEnableImpeller</key>
+	<false/>
 </dict>
 </plist>

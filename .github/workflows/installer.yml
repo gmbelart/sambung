@@ -101,8 +101,7 @@ jobs:
           - { sistem: ubuntu, os: ubuntu-26.04 }
           - { sistem: windows, os: windows-2022 }
           - { sistem: windows, os: windows-2025 }
-          # Mesin macos-15-intel sering macet. Versi Intel dijalankan di Mac Apple
-          # Silicon lewat Rosetta.
+          - { sistem: mac, os: macos-15-intel }
           - { sistem: mac, os: macos-26 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -182,16 +181,9 @@ jobs:
           hdiutil detach /tmp/sambung-dmg
           codesign --verify --deep --strict /Applications/Sambung.app
           spctl --assess --type execute -v /Applications/Sambung.app || true
-          uji() {
-            "$PY" installer/uji/uji_aplikasi.py "$@"
-          }
-          uji gambar/arm open /Applications/Sambung.app && hasil=0 || hasil=$?
-          sudo vmmap "$(pgrep -xo Sambung)" | grep 'Code Type' || true
-          pkill -x Sambung || true; sleep 3
-          rm -r ~/Library/Application\ Support/dev.sambung.sambung
-          UJI_LAMBAT=1.5 uji gambar/intel open --arch x86_64 /Applications/Sambung.app || hasil=$?
-          # Harus tertulis X86-64, tanda bahwa yang berjalan memang versi Intel.
-          sudo vmmap "$(pgrep -xo Sambung)" | grep 'Code Type' || true
+          # Mesin Mac Intel di GitHub jauh lebih lambat.
+          [ "$(uname -m)" != x86_64 ] || export UJI_LAMBAT=2
+          "$PY" installer/uji/uji_aplikasi.py gambar open /Applications/Sambung.app && hasil=0 || hasil=$?
           # Bukti bila aplikasi atau layar mesin uji mati di tengah jalan.
           pgrep -l "Sambung|WindowServer" || true
           ls -la ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports || true
