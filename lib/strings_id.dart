@@ -133,7 +133,7 @@ class StringsId extends Strings {
       'Aktifkan dulu kunci layar atau sidik jari di pengaturan HP.';
   @override
   String get keyringUnavailable =>
-      'Keyring komputer ini terkunci atau tidak tersedia.';
+      'Penyimpanan aman di komputer ini terkunci atau tidak tersedia.';
 
   // Recovery key.
   @override

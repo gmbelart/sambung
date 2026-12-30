@@ -135,7 +135,7 @@ class StringsEn extends Strings {
       'Set up a screen lock or fingerprint in your phone settings first.';
   @override
   String get keyringUnavailable =>
-      'The keyring on this computer is locked or not available.';
+      'Secure storage on this computer is locked or not available.';
 
   // Recovery key.
   @override

@@ -22,6 +22,8 @@ abstract class SecretStore {
       ? AndroidSecretStore(strings)
       : Platform.isLinux
       ? KeyringSecretStore()
+      : Platform.isWindows || Platform.isMacOS
+      ? DesktopChannelSecretStore()
       : null;
 }
 
@@ -67,6 +69,38 @@ class AndroidSecretStore implements SecretStore {
   Future<void> write(String value) => _call('write', value);
   @override
   Future<void> clear() => _call('clear');
+}
+
+/// Penyimpanan aman desktop (Windows Credential Manager, macOS Keychain) lewat
+/// MethodChannel native.
+class DesktopChannelSecretStore implements SecretStore {
+  static const _channel = MethodChannel('sambung/kunci');
+
+  Future<T?> _call<T>(String method, [Object? arguments]) async {
+    try {
+      return await _channel.invokeMethod<T>(method, arguments);
+    } on PlatformException catch (e) {
+      throw switch (e.code) {
+        'batal' => SecretCancelled(),
+        'rusak' => SecretBroken(),
+        _ => SecretUnavailable(),
+      };
+    } on MissingPluginException {
+      throw SecretUnavailable();
+    }
+  }
+
+  @override
+  Future<bool> exists() async => await _call<bool>('exists') ?? false;
+
+  @override
+  Future<String?> read() => _call<String>('read');
+
+  @override
+  Future<void> write(String value) => _call<void>('write', {'value': value});
+
+  @override
+  Future<void> clear() => _call<void>('clear');
 }
 
 /// Keyring login di Linux (GNOME Keyring, KWallet, KeePassXC) lewat D-Bus.

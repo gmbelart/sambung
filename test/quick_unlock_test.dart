@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sambung/github.dart';
 import 'package:sambung/prefs.dart';
@@ -205,5 +206,128 @@ void main() {
     await settle(tester);
     expect(opened, hasLength(1));
     expect(prefs.quickUnlock, isFalse);
+  });
+
+  group('DesktopChannelSecretStore', () {
+    const channel = MethodChannel('sambung/kunci');
+
+    void mockChannel(Future<Object?>? Function(MethodCall call)? handler) {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, handler);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    }
+
+    test('exists, write, read, dan clear lewat MethodChannel', () async {
+      String? stored;
+      final calls = <String>[];
+      mockChannel((call) async {
+        calls.add(call.method);
+        switch (call.method) {
+          case 'exists':
+            return stored != null;
+          case 'read':
+            return stored;
+          case 'write':
+            stored = (call.arguments as Map)['value'] as String;
+            return null;
+          case 'clear':
+            stored = null;
+            return null;
+          default:
+            return null;
+        }
+      });
+
+      final desktopStore = DesktopChannelSecretStore();
+      expect(await desktopStore.exists(), isFalse);
+      expect(await desktopStore.read(), isNull);
+
+      await desktopStore.write('rahasia');
+      expect(await desktopStore.exists(), isTrue);
+      expect(await desktopStore.read(), 'rahasia');
+
+      await desktopStore.clear();
+      expect(await desktopStore.exists(), isFalse);
+      expect(await desktopStore.read(), isNull);
+      expect(calls, [
+        'exists',
+        'read',
+        'write',
+        'exists',
+        'read',
+        'clear',
+        'exists',
+        'read',
+      ]);
+    });
+
+    test('memetakan galat platform dan plugin yang hilang', () async {
+      String? errorCode;
+      mockChannel((call) async => throw PlatformException(code: errorCode!));
+
+      final desktopStore = DesktopChannelSecretStore();
+      errorCode = 'batal';
+      await expectLater(desktopStore.read(), throwsA(isA<SecretCancelled>()));
+
+      errorCode = 'rusak';
+      await expectLater(desktopStore.read(), throwsA(isA<SecretBroken>()));
+
+      errorCode = 'tidak_tersedia';
+      await expectLater(
+        desktopStore.write('x'),
+        throwsA(isA<SecretUnavailable>()),
+      );
+
+      // Tanpa handler terdaftar, MethodChannel melempar MissingPluginException.
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+      await expectLater(
+        desktopStore.exists(),
+        throwsA(isA<SecretUnavailable>()),
+      );
+    });
+
+    test('alur QuickUnlock desktop enable, open, dan locked', () async {
+      String? stored;
+      mockChannel((call) async {
+        switch (call.method) {
+          case 'exists':
+            return stored != null;
+          case 'read':
+            return stored;
+          case 'write':
+            stored = (call.arguments as Map)['value'] as String;
+            return null;
+          case 'clear':
+            stored = null;
+            return null;
+          default:
+            return null;
+        }
+      });
+
+      final vault = await create();
+      final quick = QuickUnlock(
+        prefs,
+        store: DesktopChannelSecretStore(),
+        asksUser: false,
+      );
+
+      expect(await quick.open(file), isNull);
+      await quick.enable(vault);
+      await prefs.saved;
+      expect(prefs.quickUnlock, isTrue);
+      expect(stored, isNotNull);
+
+      final opened = await quick.open(file);
+      expect(opened!.hosts.single.label, 'A');
+
+      await quick.locked();
+      expect(stored, isNull);
+      expect(prefs.quickUnlock, isTrue);
+      expect(await quick.open(file), isNull);
+    });
   });
 }

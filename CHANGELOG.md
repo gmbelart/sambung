@@ -3,8 +3,10 @@
 Version numbers follow `major.minor.patch`, for example 1.2.3. The newest
 version is always at the top.
 
-## 1.3.0
+## 1.4.0
 
+- Remember the vault on Windows (Credential Manager) and Mac (Keychain) so you
+  do not need to re-type the master password every time you open the app.
 - Ask for confirmation before closing the app window, a tab, or a split pane
   when a local foreground program or an SSH connection is still running.
 - Split tabs into multiple terminal panes: side-by-side, top-and-bottom,

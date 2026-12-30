@@ -194,8 +194,9 @@ write(MASTER)
 press("tab", "tab")
 write(MASTER)
 shot("4-master-password")
-if sys.platform == "linux":
-    # Mesin uji tidak punya keyring, jadi matikan "Ingat di komputer ini".
+if sys.platform in ("linux", "darwin"):
+    # Mesin uji Linux tidak punya keyring, dan mesin uji Mac tanpa layar
+    # memiliki keychain terkunci, jadi matikan "Ingat di komputer ini".
     press("tab", "space", "tab", wait=0)
 press("enter", wait=6)
 shot("5-recovery-key")
