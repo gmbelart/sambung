@@ -22,7 +22,21 @@ void main() {
   });
 
   tearDown(() {
-    dir.deleteSync(recursive: true);
+    for (var i = 0; i < 5; i++) {
+      try {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+        return;
+      } on FileSystemException {
+        if (!Platform.isWindows) rethrow;
+        sleep(const Duration(milliseconds: 50));
+      }
+    }
+    try {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    } on FileSystemException {
+      // Windows menolak bila berkas sementara belum sempat dilepas.
+      if (!Platform.isWindows) rethrow;
+    }
   });
 
   Host makeHost(String id, String label) => Host(
@@ -99,6 +113,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     // Lebih lama dari batas waktu koneksi 15 detik.
     await tester.pump(const Duration(seconds: 16));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
     debugDefaultTargetPlatformOverride = null;
   }
 
