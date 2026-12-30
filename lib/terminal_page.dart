@@ -38,6 +38,10 @@ String get appKeys => isMac ? 'Cmd+' : 'Ctrl+Shift+';
 /// Cmd+H menyembunyikan aplikasi di Mac, jadi daftar host tetap memakai Shift.
 String get hostKeys => isMac ? 'Cmd+Shift+H' : 'Ctrl+Shift+H';
 
+String get splitRightKeys => isMac ? 'Cmd+D' : 'Ctrl+Shift+D';
+String get splitDownKeys => isMac ? 'Cmd+Shift+D' : 'Ctrl+Shift+E';
+String get movePaneKeys => '${isMac ? 'Cmd+Option' : 'Ctrl+Shift'}+←↑↓→';
+
 /// Keadaan tombol Ctrl dan Alt di layar sentuh.
 enum Sticky { off, once, locked }
 
@@ -460,6 +464,11 @@ class TerminalPane extends StatefulWidget {
     required this.onAppKey,
     required this.onEdit,
     required this.onClose,
+    this.autofocus = true,
+    this.onFocus,
+    this.onSplitRight,
+    this.onSplitDown,
+    this.onClosePane,
   });
 
   final Session session;
@@ -468,6 +477,11 @@ class TerminalPane extends StatefulWidget {
   /// Pintasan aplikasi. Diperiksa sebelum tombol dikirim ke server.
   final KeyEventResult Function(KeyEvent) onAppKey;
   final VoidCallback onEdit, onClose;
+  final bool autofocus;
+  final VoidCallback? onFocus;
+  final VoidCallback? onSplitRight;
+  final VoidCallback? onSplitDown;
+  final VoidCallback? onClosePane;
 
   @override
   State<TerminalPane> createState() => _TerminalPaneState();
@@ -550,6 +564,33 @@ class _TerminalPaneState extends State<TerminalPane> {
           icon: Icons.select_all,
           onTap: _s.selectAll,
         ),
+        if (widget.onSplitRight != null || widget.onSplitDown != null) ...[
+          const ContextMenuDivider(),
+          if (widget.onSplitRight != null)
+            ContextMenuItem(
+              label: tr.splitRight,
+              icon: Icons.vertical_split_outlined,
+              shortcut: splitRightKeys,
+              onTap: widget.onSplitRight,
+            ),
+          if (widget.onSplitDown != null)
+            ContextMenuItem(
+              label: tr.splitDown,
+              icon: Icons.horizontal_split_outlined,
+              shortcut: splitDownKeys,
+              onTap: widget.onSplitDown,
+            ),
+        ],
+        if (widget.onClosePane != null) ...[
+          const ContextMenuDivider(),
+          ContextMenuItem(
+            label: tr.closePane,
+            icon: Icons.close,
+            shortcut: '${appKeys}W',
+            danger: true,
+            onTap: widget.onClosePane,
+          ),
+        ],
       ],
     );
   }
@@ -618,77 +659,81 @@ class _TerminalPaneState extends State<TerminalPane> {
     listenable: Listenable.merge([_s, widget.prefs]),
     builder: (context, _) {
       final theme = terminalThemes[widget.prefs.terminalTheme]!;
-      return Column(
-        children: [
-          Expanded(
-            child: ColoredBox(
-              color: theme.background,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Listener(
-                    onPointerDown: (e) {
-                      if (e.kind != PointerDeviceKind.touch) return;
-                      _fingers[e.pointer] = e.position;
-                      _down = _fingers.length == 1 ? e : null;
-                      _pinch();
-                    },
-                    onPointerMove: (e) {
-                      if (!_fingers.containsKey(e.pointer)) return;
-                      _fingers[e.pointer] = e.position;
-                      _pinch();
-                    },
-                    onPointerUp: (e) {
-                      _lift(e.pointer);
-                      _tapped(e);
-                    },
-                    onPointerCancel: (e) => _lift(e.pointer),
-                    child: RepaintBoundary(
-                      child: TerminalView(
-                        _s.terminal,
-                        key: _s.view,
-                        controller: _s.controller,
-                        focusNode: _s.focus,
-                        autofocus: true,
-                        theme: theme,
-                        padding: const EdgeInsets.all(8),
-                        scrollController: _s.scroll,
-                        // Teks masuk lewat TerminalInput.
-                        hardwareKeyboardOnly: true,
-                        textStyle: TerminalStyle(
-                          fontFamily: 'monospace',
-                          fontSize: widget.prefs.fontSize,
+      return Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => widget.onFocus?.call(),
+        child: Column(
+          children: [
+            Expanded(
+              child: ColoredBox(
+                color: theme.background,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Listener(
+                      onPointerDown: (e) {
+                        if (e.kind != PointerDeviceKind.touch) return;
+                        _fingers[e.pointer] = e.position;
+                        _down = _fingers.length == 1 ? e : null;
+                        _pinch();
+                      },
+                      onPointerMove: (e) {
+                        if (!_fingers.containsKey(e.pointer)) return;
+                        _fingers[e.pointer] = e.position;
+                        _pinch();
+                      },
+                      onPointerUp: (e) {
+                        _lift(e.pointer);
+                        _tapped(e);
+                      },
+                      onPointerCancel: (e) => _lift(e.pointer),
+                      child: RepaintBoundary(
+                        child: TerminalView(
+                          _s.terminal,
+                          key: _s.view,
+                          controller: _s.controller,
+                          focusNode: _s.focus,
+                          autofocus: widget.autofocus,
+                          theme: theme,
+                          padding: const EdgeInsets.all(8),
+                          scrollController: _s.scroll,
+                          // Teks masuk lewat TerminalInput.
+                          hardwareKeyboardOnly: true,
+                          textStyle: TerminalStyle(
+                            fontFamily: 'monospace',
+                            fontSize: widget.prefs.fontSize,
+                          ),
+                          onSecondaryTapDown: (d, _) => _menu(d.globalPosition),
+                          // Bawaan xterm mengambil Ctrl+A dan Ctrl+V, padahal
+                          // dipakai di shell.
+                          shortcuts: const {},
+                          onKeyEvent: _onKey,
                         ),
-                        onSecondaryTapDown: (d, _) => _menu(d.globalPosition),
-                        // Bawaan xterm mengambil Ctrl+A dan Ctrl+V, padahal
-                        // dipakai di shell.
-                        shortcuts: const {},
-                        onKeyEvent: _onKey,
                       ),
                     ),
-                  ),
-                  _Composing(_s),
-                  if (isTouch)
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: _SelectionBar(_s),
-                    ),
-                  // Terminal lokal siap seketika, jadi tidak perlu layar tunggu.
-                  if (_s.status == SessionStatus.connecting &&
-                          _s is SshSession ||
-                      _s.status == SessionStatus.failed)
-                    _StatusCard(
-                      _s,
-                      onEdit: widget.onEdit,
-                      onClose: widget.onClose,
-                    ),
-                ],
+                    _Composing(_s),
+                    if (isTouch)
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: _SelectionBar(_s),
+                      ),
+                    // Terminal lokal siap seketika, jadi tidak perlu layar tunggu.
+                    if (_s.status == SessionStatus.connecting &&
+                            _s is SshSession ||
+                        _s.status == SessionStatus.failed)
+                      _StatusCard(
+                        _s,
+                        onEdit: widget.onEdit,
+                        onClose: widget.onClose,
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
-          if (_s.status == SessionStatus.ended)
-            _EndedBar(_s, onClose: widget.onClose),
-        ],
+            if (_s.status == SessionStatus.ended)
+              _EndedBar(_s, onClose: widget.onClose),
+          ],
+        ),
       );
     },
   );

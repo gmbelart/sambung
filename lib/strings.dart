@@ -250,6 +250,15 @@ abstract class Strings {
   String get sessionMenu;
   String get duplicateSession;
   String get duplicateTab;
+  String get splitLayout;
+  String get splitRight;
+  String get splitDown;
+  String get layoutTwoSideBySide;
+  String get layoutTwoTopBottom;
+  String get layoutThreePanels;
+  String get layoutFourGrid;
+  String get closePane;
+  String get switchPane;
   String get closeOthers;
   String get closeToRight;
   String get closeToLeft;

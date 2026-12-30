@@ -401,6 +401,24 @@ class StringsEn extends Strings {
   @override
   String get duplicateTab => 'Duplicate tab';
   @override
+  String get splitLayout => 'Split layout';
+  @override
+  String get splitRight => 'Split right';
+  @override
+  String get splitDown => 'Split down';
+  @override
+  String get layoutTwoSideBySide => '2 panels (side by side)';
+  @override
+  String get layoutTwoTopBottom => '2 panels (top & bottom)';
+  @override
+  String get layoutThreePanels => '3 panels';
+  @override
+  String get layoutFourGrid => '4 panels (2×2)';
+  @override
+  String get closePane => 'Close pane';
+  @override
+  String get switchPane => 'Switch pane';
+  @override
   String get closeOthers => 'Close others';
   @override
   String get closeToRight => 'Close to the right';

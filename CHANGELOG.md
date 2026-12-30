@@ -3,8 +3,12 @@
 Version numbers follow `major.minor.patch`, for example 1.2.3. The newest
 version is always at the top.
 
-## 1.1.0
+## 1.2.0
 
+- Split tabs into multiple terminal panes: side-by-side, top-and-bottom,
+  3-panel, 2×2 grid, or arbitrary nested splits, with draggable dividers,
+  preset layout button, pane context menu items, and keyboard shortcuts to
+  split and move focus between panes.
 - Add a tab right-click menu with options to duplicate the tab, edit or save
   the host, close, close others, close to the right, close to the left, and
   close all. Also add Close others and Close all to the mobile session menu.

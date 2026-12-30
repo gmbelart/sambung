@@ -10,6 +10,7 @@ import 'palette.dart';
 import 'prefs.dart';
 import 'quick_unlock.dart';
 import 'settings_dialog.dart';
+import 'split_pane.dart';
 import 'strings.dart';
 import 'sync.dart';
 import 'sync_dialog.dart';
@@ -46,18 +47,20 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  final _sessions = <Session>[];
+  final _tabs = <WorkspaceTab>[];
   final _search = FocusNode();
   final _stackKey = GlobalKey();
 
   /// Sesi host belum tersimpan yang tawaran simpannya sudah ditutup.
   final _dismissed = <SshSession>{};
 
-  /// Sesi yang tampil, null untuk daftar host.
-  Session? _active;
+  /// Tab yang tampil, null untuk daftar host.
+  WorkspaceTab? _active;
   bool _menuOpen = false;
 
   bool get _locked => widget.sync == null;
+  List<Session> get _allSessions => [for (final t in _tabs) ...t.sessions];
+  Session? get _activeSession => _active?.focused;
 
   /// Hanya dipakai saat brankas terbuka.
   Vault get _vault => widget.sync!.vault;
@@ -79,22 +82,32 @@ class _HomePageState extends State<HomePage> {
     super.didUpdateWidget(old);
     if (_locked && old.sync != null) {
       // Sesi SSH memegang isi brankas, terminal lokal tidak.
-      final ssh = _sessions.whereType<SshSession>().toList();
-      for (final s in ssh) {
-        _sessions.remove(s);
-        s.close();
+      final removeTabs = <WorkspaceTab>[];
+      for (final tab in _tabs) {
+        final ssh = tab.sessions.whereType<SshSession>().toList();
+        for (final s in ssh) {
+          final empty = tab.remove(s);
+          _dismissed.remove(s);
+          s.close();
+          if (empty) {
+            removeTabs.add(tab);
+            break;
+          }
+        }
       }
-      _dismissed.clear();
-      if (ssh.contains(_active)) _active = null;
+      for (final tab in removeTabs) {
+        _tabs.remove(tab);
+      }
+      if (_active != null && !_tabs.contains(_active)) _active = null;
     }
     // Isi tab Host berganti, jadi fokusnya perlu dipasang lagi.
-    if (_locked != (old.sync == null) && _active == null) _focusActive();
+    if (_locked != (old.sync == null)) _focusActive();
   }
 
   @override
   void dispose() {
     if (_menuOpen) dismissFastContextMenu();
-    for (final s in _sessions) {
+    for (final s in _allSessions) {
       s.close();
     }
     _search.dispose();
@@ -164,17 +177,18 @@ class _HomePageState extends State<HomePage> {
 
   // Sesi
 
-  void _select(Session? s) {
-    setState(() => _active = s);
+  void _select(WorkspaceTab? tab) {
+    setState(() => _active = tab);
     _focusActive();
   }
 
   void _focusActive() {
-    final s = _active;
+    final tab = _active;
+    final target = tab?.focused;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _active != s) return;
-      if (s != null) {
-        s.focus.requestFocus();
+      if (!mounted || _active != tab || tab?.focused != target) return;
+      if (target != null) {
+        target.focus.requestFocus();
       } else if (isTouch) {
         FocusManager.instance.primaryFocus?.unfocus();
       } else {
@@ -183,17 +197,30 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  LocalSession _createLocal() => LocalSession(onExit: _closeSessionNow);
+
+  SshSession _createSsh(Host host) {
+    final s = SshSession(host, _vault, _confirmHostKey, _askSecret);
+    if (s.saved) _prefs.opened(host.id);
+    return s;
+  }
+
+  Session _spawnLike(Session s) {
+    if (s is SshSession && !_locked) return _createSsh(s.host);
+    if (hasLocalShell) return _createLocal();
+    return _createSsh((s as SshSession).host);
+  }
+
   void _openLocal() {
-    final s = LocalSession(onExit: _close);
-    _sessions.add(s);
-    _select(s);
+    final tab = WorkspaceTab(_createLocal());
+    _tabs.add(tab);
+    _select(tab);
   }
 
   void _connect(Host host) {
-    final s = SshSession(host, _vault, _confirmHostKey, _askSecret);
-    _sessions.add(s);
-    if (s.saved) _prefs.opened(host.id);
-    _select(s);
+    final tab = WorkspaceTab(_createSsh(host));
+    _tabs.add(tab);
+    _select(tab);
   }
 
   void _quickConnect(Target t) {
@@ -215,75 +242,147 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _close(Session s) {
-    final i = _sessions.indexOf(s);
-    if (i < 0) return;
-    _sessions.removeAt(i);
+  WorkspaceTab? _tabOf(Session s) {
+    for (final t in _tabs) {
+      if (t.root.contains(s)) return t;
+    }
+    return null;
+  }
+
+  void _focusPane(WorkspaceTab tab, Session s) {
+    if (_active == tab && tab.focused == s) {
+      if (!s.focus.hasFocus) s.focus.requestFocus();
+      return;
+    }
+    setState(() {
+      _active = tab;
+      tab.focused = s;
+    });
+    _focusActive();
+  }
+
+  void _splitPane(WorkspaceTab tab, Session target, Axis axis) {
+    if (_locked && !hasLocalShell) return;
+    final added = _spawnLike(target);
+    setState(() {
+      _active = tab;
+      tab.split(target, axis, added);
+    });
+    _focusActive();
+  }
+
+  void _applyPreset(WorkspaceTab tab, PanePreset preset) {
+    if (_locked && !hasLocalShell) return;
+    final ok = tab.applyPreset(preset, () => _spawnLike(tab.focused));
+    if (!ok) return;
+    setState(() => _active = tab);
+    _focusActive();
+  }
+
+  void _moveFocus(MoveDirection dir) {
+    final tab = _active;
+    if (tab == null || !tab.isSplit) return;
+    final next = tab.neighbor(dir);
+    if (next != null) _focusPane(tab, next);
+  }
+
+  void _closeSessionNow(Session s) {
+    final tab = _tabOf(s);
+    if (tab == null) return;
+    final tabIndex = _tabs.indexOf(tab);
+    final empty = tab.remove(s);
     _dismissed.remove(s);
     s.close();
-    if (_active == s) {
-      _select(
-        _sessions.isEmpty ? null : _sessions[i.clamp(0, _sessions.length - 1)],
-      );
+    if (empty) {
+      _tabs.removeAt(tabIndex);
+      if (_active == tab) {
+        _select(
+          _tabs.isEmpty ? null : _tabs[tabIndex.clamp(0, _tabs.length - 1)],
+        );
+      } else {
+        setState(() {});
+      }
+    } else {
+      setState(() {});
+      if (_active == tab) _focusActive();
+    }
+  }
+
+  void _closeTabNow(WorkspaceTab tab) {
+    final i = _tabs.indexOf(tab);
+    if (i < 0) return;
+    _tabs.removeAt(i);
+    for (final s in tab.sessions) {
+      _dismissed.remove(s);
+      s.close();
+    }
+    if (_active == tab) {
+      _select(_tabs.isEmpty ? null : _tabs[i.clamp(0, _tabs.length - 1)]);
     } else {
       setState(() {});
     }
   }
 
-  void _duplicate(Session s) {
-    if (s is SshSession && !_locked) {
-      _connect(s.host);
-    } else if (hasLocalShell) {
-      _openLocal();
-    } else if (s is SshSession) {
-      _connect(s.host);
-    }
+  void _duplicateTab(WorkspaceTab tab) {
+    final oldSessions = tab.sessions;
+    final focusedIndex = oldSessions.indexOf(tab.focused);
+    final clonedRoot = tab.cloneTree(_spawnLike);
+    final clonedSessions = clonedRoot.sessions;
+    final newFocused = focusedIndex >= 0 && focusedIndex < clonedSessions.length
+        ? clonedSessions[focusedIndex]
+        : clonedSessions.first;
+    final copy = WorkspaceTab.tree(root: clonedRoot, focused: newFocused);
+    _tabs.add(copy);
+    _select(copy);
   }
 
-  void _closeMany(List<Session> targets, {Session? fallback}) {
+  void _closeManyTabsNow(List<WorkspaceTab> targets, {WorkspaceTab? fallback}) {
     if (targets.isEmpty) return;
     final wasActive = _active;
     var activeClosed = false;
-    for (final s in List.of(targets)) {
-      if (_sessions.remove(s)) {
-        _dismissed.remove(s);
-        s.close();
-        if (s == wasActive) activeClosed = true;
+    for (final tab in List.of(targets)) {
+      if (_tabs.remove(tab)) {
+        for (final s in tab.sessions) {
+          _dismissed.remove(s);
+          s.close();
+        }
+        if (tab == wasActive) activeClosed = true;
       }
     }
     if (activeClosed) {
-      final next = fallback != null && _sessions.contains(fallback)
+      final next = fallback != null && _tabs.contains(fallback)
           ? fallback
-          : _sessions.firstOrNull;
+          : _tabs.firstOrNull;
       _select(next);
     } else {
       setState(() {});
     }
   }
 
-  void _closeOthers(Session s) => _closeMany([
-    for (final o in _sessions)
-      if (o != s) o,
-  ], fallback: s);
+  void _closeOthers(WorkspaceTab tab) => _closeManyTabsNow([
+    for (final o in _tabs)
+      if (o != tab) o,
+  ], fallback: tab);
 
-  void _closeToRight(Session s) {
-    final i = _sessions.indexOf(s);
-    if (i >= 0 && i < _sessions.length - 1) {
-      _closeMany(_sessions.sublist(i + 1), fallback: s);
+  void _closeToRight(WorkspaceTab tab) {
+    final i = _tabs.indexOf(tab);
+    if (i >= 0 && i < _tabs.length - 1) {
+      _closeManyTabsNow(_tabs.sublist(i + 1), fallback: tab);
     }
   }
 
-  void _closeToLeft(Session s) {
-    final i = _sessions.indexOf(s);
-    if (i > 0) _closeMany(_sessions.sublist(0, i), fallback: s);
+  void _closeToLeft(WorkspaceTab tab) {
+    final i = _tabs.indexOf(tab);
+    if (i > 0) _closeManyTabsNow(_tabs.sublist(0, i), fallback: tab);
   }
 
-  void _closeAll() => _closeMany(List.of(_sessions));
+  void _closeAll() => _closeManyTabsNow(List.of(_tabs));
 
-  void _tabMenu(Session s, Offset position) {
-    final i = _sessions.indexOf(s);
+  void _tabMenu(WorkspaceTab tab, Offset position) {
+    final i = _tabs.indexOf(tab);
     if (i < 0) return;
     final tr = context.tr;
+    final single = !tab.isSplit ? tab.focused : null;
     _menuOpen = true;
     showFastContextMenu(
       context: context,
@@ -293,38 +392,38 @@ class _HomePageState extends State<HomePage> {
         ContextMenuItem(
           label: tr.duplicateTab,
           icon: Icons.content_copy_outlined,
-          onTap: () => _duplicate(s),
+          onTap: () => _duplicateTab(tab),
         ),
-        if (s is SshSession)
+        if (single is SshSession)
           ContextMenuItem(
-            label: s.saved ? tr.editHost : tr.saveHost,
+            label: single.saved ? tr.editHost : tr.saveHost,
             icon: Icons.edit_outlined,
-            onTap: () => _editSession(s),
+            onTap: () => _editSession(single),
           ),
         const ContextMenuDivider(),
         ContextMenuItem(
           label: tr.close,
           icon: Icons.close,
-          shortcut: s == _active ? '${appKeys}W' : '',
-          onTap: () => _close(s),
+          shortcut: tab == _active && !tab.isSplit ? '${appKeys}W' : '',
+          onTap: () => _closeTabNow(tab),
         ),
         ContextMenuItem(
           label: tr.closeOthers,
           icon: Icons.tab_unselected,
-          enabled: _sessions.length > 1,
-          onTap: () => _closeOthers(s),
+          enabled: _tabs.length > 1,
+          onTap: () => _closeOthers(tab),
         ),
         ContextMenuItem(
           label: tr.closeToRight,
           icon: Icons.arrow_forward,
-          enabled: i < _sessions.length - 1,
-          onTap: () => _closeToRight(s),
+          enabled: i < _tabs.length - 1,
+          onTap: () => _closeToRight(tab),
         ),
         ContextMenuItem(
           label: tr.closeToLeft,
           icon: Icons.arrow_back,
           enabled: i > 0,
-          onTap: () => _closeToLeft(s),
+          onTap: () => _closeToLeft(tab),
         ),
         const ContextMenuDivider(),
         ContextMenuItem(
@@ -337,21 +436,85 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _openLayoutMenu(BuildContext buttonContext, WorkspaceTab tab) {
+    final box = buttonContext.findRenderObject() as RenderBox;
+    final pos = box.localToGlobal(Offset(0, box.size.height + 4));
+    final tr = context.tr;
+    final canAdd = !_locked || hasLocalShell;
+    _menuOpen = true;
+    showFastContextMenu(
+      context: context,
+      position: pos,
+      onDismiss: () => _menuOpen = false,
+      items: [
+        ContextMenuItem(
+          label: tr.splitRight,
+          icon: Icons.vertical_split_outlined,
+          shortcut: splitRightKeys,
+          enabled: canAdd,
+          onTap: () => _splitPane(tab, tab.focused, Axis.horizontal),
+        ),
+        ContextMenuItem(
+          label: tr.splitDown,
+          icon: Icons.horizontal_split_outlined,
+          shortcut: splitDownKeys,
+          enabled: canAdd,
+          onTap: () => _splitPane(tab, tab.focused, Axis.vertical),
+        ),
+        const ContextMenuDivider(),
+        ContextMenuItem(
+          label: tr.layoutTwoSideBySide,
+          icon: Icons.view_column_outlined,
+          enabled: tab.count <= 2 && (canAdd || tab.count == 2),
+          onTap: () => _applyPreset(tab, PanePreset.twoHorizontal),
+        ),
+        ContextMenuItem(
+          label: tr.layoutTwoTopBottom,
+          icon: Icons.view_agenda_outlined,
+          enabled: tab.count <= 2 && (canAdd || tab.count == 2),
+          onTap: () => _applyPreset(tab, PanePreset.twoVertical),
+        ),
+        ContextMenuItem(
+          label: tr.layoutThreePanels,
+          icon: Icons.view_quilt_outlined,
+          enabled: tab.count <= 3 && (canAdd || tab.count == 3),
+          onTap: () => _applyPreset(tab, PanePreset.three),
+        ),
+        ContextMenuItem(
+          label: tr.layoutFourGrid,
+          icon: Icons.grid_view_outlined,
+          enabled: tab.count <= 4 && (canAdd || tab.count == 4),
+          onTap: () => _applyPreset(tab, PanePreset.fourGrid),
+        ),
+        if (tab.isSplit) ...[
+          const ContextMenuDivider(),
+          ContextMenuItem(
+            label: tr.closePane,
+            icon: Icons.close,
+            shortcut: '${appKeys}W',
+            danger: true,
+            onTap: () => _closeSessionNow(tab.focused),
+          ),
+        ],
+      ],
+    );
+  }
+
   void _step(int by) {
-    if (_sessions.isEmpty) return;
-    final all = [null, ..._sessions];
+    if (_tabs.isEmpty) return;
+    final all = [null, ..._tabs];
     _select(all[(all.indexOf(_active) + by) % all.length]);
   }
 
   /// Nomor urut bila satu host dibuka beberapa kali.
   String _title(Session s) {
-    final same = _sessions.where((o) => o.id == s.id).toList();
+    final same = _allSessions.where((o) => o.id == s.id).toList();
     final label = s.label(context.tr);
     return same.length < 2 ? label : '$label (${same.indexOf(s) + 1})';
   }
 
   Future<void> _lock() async {
-    final open = _sessions
+    final open = _allSessions
         .whereType<SshSession>()
         .where((s) => s.status == SessionStatus.connected)
         .length;
@@ -377,11 +540,12 @@ class _HomePageState extends State<HomePage> {
     );
     if (result == null || !mounted) return;
     if (!await _persist(() => _vault.put(result.host)) || !mounted) return;
-    if (from != null && _sessions.contains(from)) {
+    if (from != null && _allSessions.contains(from)) {
       setState(() => from.host = result.host);
       // Tersimpan dari tab yang sudah tersambung: tidak perlu tab baru.
       if (result.connect) from.reconnect();
-      _select(from);
+      final tab = _tabOf(from);
+      if (tab != null) _focusPane(tab, from);
     } else if (result.connect) {
       _connect(result.host);
     }
@@ -485,14 +649,50 @@ class _HomePageState extends State<HomePage> {
                 );
         },
         commands: [
-          for (final s in _sessions)
-            if (s != _active)
+          for (final tab in _tabs)
+            for (final s in tab.sessions)
+              if (s != _activeSession)
+                Command(
+                  _title(s),
+                  Icons.terminal,
+                  () => _focusPane(tab, s),
+                  subtitle: tr.sessionOpen,
+                ),
+          if (_active case final tab?) ...[
+            if (!_locked || hasLocalShell) ...[
               Command(
-                _title(s),
-                Icons.terminal,
-                () => _select(s),
-                subtitle: tr.sessionOpen,
+                tr.splitRight,
+                Icons.vertical_split_outlined,
+                () => _splitPane(tab, tab.focused, Axis.horizontal),
+                subtitle: splitRightKeys,
               ),
+              Command(
+                tr.splitDown,
+                Icons.horizontal_split_outlined,
+                () => _splitPane(tab, tab.focused, Axis.vertical),
+                subtitle: splitDownKeys,
+              ),
+              if (tab.count <= 3)
+                Command(
+                  tr.layoutThreePanels,
+                  Icons.view_quilt_outlined,
+                  () => _applyPreset(tab, PanePreset.three),
+                ),
+              if (tab.count <= 4)
+                Command(
+                  tr.layoutFourGrid,
+                  Icons.grid_view_outlined,
+                  () => _applyPreset(tab, PanePreset.fourGrid),
+                ),
+            ],
+            if (tab.isSplit)
+              Command(
+                tr.closePane,
+                Icons.close,
+                () => _closeSessionNow(tab.focused),
+                subtitle: '${appKeys}W',
+              ),
+          ],
           if (hasLocalShell)
             Command(tr.newLocalTerminal, Icons.terminal, _openLocal),
           if (_locked)
@@ -538,8 +738,21 @@ class _HomePageState extends State<HomePage> {
       }
       if (app && k == LogicalKeyboardKey.keyW) {
         run = () {
-          if (_active != null) _close(_active!);
+          if (_active != null) {
+            _closeSessionNow(_active!.focused);
+          }
         };
+      }
+      if ((isMac ? cmd && !shift : ctrl && shift) &&
+          k == LogicalKeyboardKey.keyD &&
+          _active != null) {
+        run = () => _splitPane(_active!, _active!.focused, Axis.horizontal);
+      }
+      if ((isMac
+              ? cmd && shift && k == LogicalKeyboardKey.keyD
+              : ctrl && shift && k == LogicalKeyboardKey.keyE) &&
+          _active != null) {
+        run = () => _splitPane(_active!, _active!.focused, Axis.vertical);
       }
       // Ctrl+K milik shell, jadi hanya dipakai di daftar host.
       if (!shift && k == LogicalKeyboardKey.keyK && _active == null) {
@@ -559,10 +772,23 @@ class _HomePageState extends State<HomePage> {
         run = () => _prefs.fontSize = Prefs.defaultFont;
       }
     }
+    if (run == null &&
+        (isMac ? cmd && alt && !shift : ctrl && shift && !alt) &&
+        _active != null &&
+        _active!.isSplit) {
+      final dir = switch (k) {
+        LogicalKeyboardKey.arrowLeft => MoveDirection.left,
+        LogicalKeyboardKey.arrowRight => MoveDirection.right,
+        LogicalKeyboardKey.arrowUp => MoveDirection.up,
+        LogicalKeyboardKey.arrowDown => MoveDirection.down,
+        _ => null,
+      };
+      if (dir != null) run = () => _moveFocus(dir);
+    }
     if (run == null && (isMac ? cmd && !alt : alt && !ctrl) && !shift) {
       final n = k.keyId - LogicalKeyboardKey.digit1.keyId;
-      if (n >= 0 && n < 9 && n < _sessions.length) {
-        run = () => _select(_sessions[n]);
+      if (n >= 0 && n < 9 && n < _tabs.length) {
+        run = () => _select(_tabs[n]);
       }
     }
     if (run == null) return KeyEventResult.ignored;
@@ -585,34 +811,37 @@ class _HomePageState extends State<HomePage> {
             child: ListView(
               shrinkWrap: true,
               children: [
-                for (final s in _sessions)
-                  ListenableBuilder(
-                    listenable: s,
-                    builder: (context, _) => ListTile(
-                      selected: s == _active,
-                      leading: HostAvatar(s.label(context.tr)),
-                      title: Text(
-                        _title(s),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(s.statusText(context.tr)),
-                      trailing: IconButton(
-                        tooltip: context.tr.closeNamed(_title(s)),
-                        icon: const Icon(Icons.close),
-                        onPressed: () {
-                          _close(s);
-                          _sessions.isEmpty
-                              ? Navigator.pop(sheet)
-                              : refresh(() {});
+                for (final tab in _tabs)
+                  for (final s in tab.sessions)
+                    ListenableBuilder(
+                      listenable: s,
+                      builder: (context, _) => ListTile(
+                        selected: tab == _active && s == tab.focused,
+                        leading: HostAvatar(s.label(context.tr)),
+                        title: Text(
+                          _title(s),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(s.statusText(context.tr)),
+                        trailing: IconButton(
+                          tooltip: context.tr.closeNamed(_title(s)),
+                          icon: const Icon(Icons.close),
+                          onPressed: () {
+                            _closeSessionNow(s);
+                            if (_tabs.isEmpty) {
+                              Navigator.pop(sheet);
+                            } else {
+                              refresh(() {});
+                            }
+                          },
+                        ),
+                        onTap: () {
+                          Navigator.pop(sheet);
+                          _focusPane(tab, s);
                         },
                       ),
-                      onTap: () {
-                        Navigator.pop(sheet);
-                        _select(s);
-                      },
                     ),
-                  ),
                 if (hasLocalShell)
                   ListTile(
                     leading: const SizedBox(
@@ -678,20 +907,21 @@ class _HomePageState extends State<HomePage> {
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
-                for (final s in _sessions)
+                for (final tab in _tabs)
                   ListenableBuilder(
-                    key: ObjectKey(s),
-                    listenable: s,
+                    key: ObjectKey(tab),
+                    listenable: tab.focused,
                     builder: (_, _) => _Tab(
-                      title: _title(s),
+                      title: _title(tab.focused),
                       tooltip:
-                          '${s.subtitle}, '
-                          '${s.statusText(context.tr).toLowerCase()}',
-                      icon: _StatusIcon(s),
-                      active: s == _active,
-                      onTap: () => _select(s),
-                      onClose: () => _close(s),
-                      onSecondaryTap: (pos) => _tabMenu(s, pos),
+                          '${tab.focused.subtitle}, '
+                          '${tab.focused.statusText(context.tr).toLowerCase()}',
+                      icon: _StatusIcon(tab.focused),
+                      paneCount: tab.count,
+                      active: tab == _active,
+                      onTap: () => _select(tab),
+                      onClose: () => _closeTabNow(tab),
+                      onSecondaryTap: (pos) => _tabMenu(tab, pos),
                     ),
                   ),
                 if (hasLocalShell)
@@ -709,6 +939,14 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
           ),
+          if (_active case final tab?)
+            Builder(
+              builder: (btnContext) => IconButton(
+                tooltip: context.tr.splitLayout,
+                icon: const Icon(Icons.view_quilt_outlined),
+                onPressed: () => _openLayoutMenu(btnContext, tab),
+              ),
+            ),
           IconButton(
             tooltip: '${context.tr.searchAnything} (${appKeys}K)',
             icon: const Icon(Icons.search),
@@ -722,8 +960,9 @@ class _HomePageState extends State<HomePage> {
   );
 
   PreferredSizeWidget _mobileBar() {
-    final s = _active;
-    if (s == null) {
+    final tab = _active;
+    final s = tab?.focused;
+    if (tab == null || s == null) {
       return AppBar(
         title: Text(context.tr.hosts),
         actions: [
@@ -775,11 +1014,25 @@ class _HomePageState extends State<HomePage> {
           tooltip: context.tr.sessionMenu,
           onSelected: (run) => run(),
           itemBuilder: (_) => [
+            if (!_locked || hasLocalShell) ...[
+              PopupMenuItem(
+                value: () => _splitPane(tab, s, Axis.horizontal),
+                child: Text(context.tr.splitRight),
+              ),
+              PopupMenuItem(
+                value: () => _splitPane(tab, s, Axis.vertical),
+                child: Text(context.tr.splitDown),
+              ),
+            ],
             PopupMenuItem(
-              value: s is SshSession ? () => _connect(s.host) : _openLocal,
-              child: Text(context.tr.duplicateSession),
+              value: () => _duplicateTab(tab),
+              child: Text(
+                tab.isSplit
+                    ? context.tr.duplicateTab
+                    : context.tr.duplicateSession,
+              ),
             ),
-            if (s is SshSession)
+            if (!tab.isSplit && s is SshSession)
               PopupMenuItem(
                 value: () => _editSession(s),
                 child: Text(
@@ -787,13 +1040,18 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             PopupMenuItem(value: _settings, child: Text(context.tr.settings)),
+            if (tab.isSplit)
+              PopupMenuItem(
+                value: () => _closeSessionNow(s),
+                child: Text(context.tr.closePane),
+              ),
             PopupMenuItem(
-              value: () => _close(s),
+              value: () => _closeTabNow(tab),
               child: Text(context.tr.closeSession),
             ),
-            if (_sessions.length > 1) ...[
+            if (_tabs.length > 1) ...[
               PopupMenuItem(
-                value: () => _closeOthers(s),
+                value: () => _closeOthers(tab),
                 child: Text(context.tr.closeOthers),
               ),
               PopupMenuItem(value: _closeAll, child: Text(context.tr.closeAll)),
@@ -807,7 +1065,8 @@ class _HomePageState extends State<HomePage> {
   /// Jalan kembali ke terminal dari daftar host di HP.
   Widget _openSessionsBar() {
     final c = Theme.of(context).colorScheme;
-    final one = _sessions.length == 1;
+    final all = _allSessions;
+    final one = all.length == 1;
     return Material(
       color: c.primaryContainer,
       child: SafeArea(
@@ -817,15 +1076,13 @@ class _HomePageState extends State<HomePage> {
           iconColor: c.onPrimaryContainer,
           leading: const Icon(Icons.terminal),
           title: Text(
-            one
-                ? _title(_sessions.first)
-                : context.tr.openSessions(_sessions.length),
+            one ? _title(all.first) : context.tr.openSessions(all.length),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
           subtitle: one ? Text(context.tr.backToTerminal) : null,
           trailing: Icon(one ? Icons.arrow_forward : Icons.expand_less),
-          onTap: one ? () => _select(_sessions.first) : _switcher,
+          onTap: one ? () => _select(_tabs.first) : _switcher,
         ),
       ),
     );
@@ -862,11 +1119,83 @@ class _HomePageState extends State<HomePage> {
     },
   );
 
+  Widget _buildTabContent(WorkspaceTab tab, bool isActiveTab) {
+    final c = Theme.of(context).colorScheme;
+    final canSplit = !_locked || hasLocalShell;
+    if (!tab.isSplit) {
+      final s = tab.focused;
+      return TerminalPane(
+        s,
+        key: s.key,
+        prefs: _prefs,
+        autofocus: isActiveTab,
+        onAppKey: _onAppKey,
+        onEdit: () => _editSession(s as SshSession),
+        onClose: () => _closeSessionNow(s),
+        onSplitRight: canSplit
+            ? () => _splitPane(tab, s, Axis.horizontal)
+            : null,
+        onSplitDown: canSplit ? () => _splitPane(tab, s, Axis.vertical) : null,
+      );
+    }
+    return SplitPaneView(
+      node: tab.root,
+      dividerColor: c.outlineVariant,
+      activeDividerColor: c.primary,
+      onResize: (split, ratio) => setState(() => tab.resize(split, ratio)),
+      paneBuilder: (context, s) {
+        final isFocused = tab.focused == s;
+        return Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: isFocused ? c.primary : c.outlineVariant),
+          ),
+          child: Column(
+            children: [
+              _PaneHeader(
+                session: s,
+                title: _title(s),
+                focused: isFocused,
+                onTap: () => _focusPane(tab, s),
+                onSplitRight: canSplit
+                    ? () => _splitPane(tab, s, Axis.horizontal)
+                    : null,
+                onSplitDown: canSplit
+                    ? () => _splitPane(tab, s, Axis.vertical)
+                    : null,
+                onClose: () => _closeSessionNow(s),
+              ),
+              Expanded(
+                child: TerminalPane(
+                  s,
+                  key: s.key,
+                  prefs: _prefs,
+                  autofocus: isActiveTab && isFocused,
+                  onAppKey: _onAppKey,
+                  onEdit: () => _editSession(s as SshSession),
+                  onClose: () => _closeSessionNow(s),
+                  onFocus: () => _focusPane(tab, s),
+                  onSplitRight: canSplit
+                      ? () => _splitPane(tab, s, Axis.horizontal)
+                      : null,
+                  onSplitDown: canSplit
+                      ? () => _splitPane(tab, s, Axis.vertical)
+                      : null,
+                  onClosePane: () => _closeSessionNow(s),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final narrow = MediaQuery.sizeOf(context).width < narrowWidth;
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final active = _active;
+    final activeSession = _activeSession;
     // Susunan isi sama di semua lebar, supaya terminal tidak dibuat ulang
     // saat HP diputar atau jendela diubah ukurannya.
     return PopScope(
@@ -887,7 +1216,7 @@ class _HomePageState extends State<HomePage> {
                 )
               : null,
           bottomNavigationBar:
-              narrow && active == null && _sessions.isNotEmpty && !keyboardOpen
+              narrow && active == null && _tabs.isNotEmpty && !keyboardOpen
               ? _openSessionsBar()
               : null,
           body: SafeArea(
@@ -897,11 +1226,11 @@ class _HomePageState extends State<HomePage> {
                 // terminal.
                 if (!narrow && !(isTouch && keyboardOpen && active != null))
                   _tabBar(),
-                if (active is SshSession) _saveOffer(active),
+                if (activeSession is SshSession) _saveOffer(activeSession),
                 Expanded(
                   key: _stackKey,
                   child: IndexedStack(
-                    index: active == null ? 0 : _sessions.indexOf(active) + 1,
+                    index: active == null ? 0 : _tabs.indexOf(active) + 1,
                     children: [
                       ExcludeFocus(
                         excluding: active != null,
@@ -911,31 +1240,26 @@ class _HomePageState extends State<HomePage> {
                                 vault: _vault,
                                 prefs: _prefs,
                                 searchFocus: _search,
-                                connected: (id) =>
-                                    _sessions.where((s) => s.id == id).length,
+                                connected: (id) => _allSessions
+                                    .where((s) => s.id == id)
+                                    .length,
                                 onConnect: _connect,
                                 onQuickConnect: _quickConnect,
                                 onAdd: _edit,
                                 onAction: _onAction,
                               ),
                       ),
-                      for (final s in _sessions)
+                      for (final tab in _tabs)
                         ExcludeFocus(
-                          key: s.key,
-                          excluding: s != active,
-                          child: TerminalPane(
-                            s,
-                            prefs: _prefs,
-                            onAppKey: _onAppKey,
-                            onEdit: () => _editSession(s as SshSession),
-                            onClose: () => _close(s),
-                          ),
+                          key: tab.key,
+                          excluding: tab != active,
+                          child: _buildTabContent(tab, tab == active),
                         ),
                     ],
                   ),
                 ),
-                if (isTouch && active != null)
-                  KeyBar(active, keyboardOpen: keyboardOpen),
+                if (isTouch && activeSession != null)
+                  KeyBar(activeSession, keyboardOpen: keyboardOpen),
               ],
             ),
           ),
@@ -983,12 +1307,102 @@ class _StatusIcon extends StatelessWidget {
   }
 }
 
+class _PaneHeader extends StatelessWidget {
+  const _PaneHeader({
+    required this.session,
+    required this.title,
+    required this.focused,
+    required this.onTap,
+    required this.onSplitRight,
+    required this.onSplitDown,
+    required this.onClose,
+  });
+
+  final Session session;
+  final String title;
+  final bool focused;
+  final VoidCallback onTap;
+  final VoidCallback? onSplitRight;
+  final VoidCallback? onSplitDown;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final tr = context.tr;
+    final btnStyle = IconButton.styleFrom(
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(24, 24),
+      fixedSize: const Size(24, 24),
+    );
+    return ExcludeFocus(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: 28,
+          decoration: BoxDecoration(
+            color: focused ? c.surfaceContainerHigh : c.surfaceContainerLowest,
+            border: Border(bottom: BorderSide(color: c.outlineVariant)),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              ListenableBuilder(
+                listenable: session,
+                builder: (_, _) => _StatusIcon(session),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: focused ? c.onSurface : c.onSurfaceVariant,
+                    fontWeight: focused ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ),
+              if (onSplitRight != null)
+                IconButton(
+                  tooltip: tr.splitRight,
+                  style: btnStyle,
+                  iconSize: 15,
+                  icon: const Icon(Icons.vertical_split_outlined),
+                  onPressed: onSplitRight,
+                ),
+              if (onSplitDown != null)
+                IconButton(
+                  tooltip: tr.splitDown,
+                  style: btnStyle,
+                  iconSize: 15,
+                  icon: const Icon(Icons.horizontal_split_outlined),
+                  onPressed: onSplitDown,
+                ),
+              IconButton(
+                tooltip: tr.closePane,
+                style: btnStyle,
+                iconSize: 15,
+                icon: const Icon(Icons.close),
+                onPressed: onClose,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Tab extends StatelessWidget {
   const _Tab({
     required this.title,
     required this.icon,
     required this.active,
     required this.onTap,
+    this.paneCount = 1,
     this.onClose,
     this.onSecondaryTap,
     this.tooltip,
@@ -997,6 +1411,7 @@ class _Tab extends StatelessWidget {
   final String title;
   final String? tooltip;
   final Widget icon;
+  final int paneCount;
   final bool active;
   final VoidCallback onTap;
   final VoidCallback? onClose;
@@ -1047,6 +1462,42 @@ class _Tab extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (paneCount > 1)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: active
+                            ? c.primaryContainer
+                            : c.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 3,
+                        children: [
+                          Icon(
+                            Icons.grid_view,
+                            size: 13,
+                            color: active
+                                ? c.onPrimaryContainer
+                                : c.onSurfaceVariant,
+                          ),
+                          Text(
+                            '$paneCount',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: active
+                                  ? c.onPrimaryContainer
+                                  : c.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   if (onClose != null)
                     IconButton(
                       tooltip: context.tr.closeNamed(title),

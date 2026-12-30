@@ -398,6 +398,24 @@ class StringsId extends Strings {
   @override
   String get duplicateTab => 'Duplikat tab';
   @override
+  String get splitLayout => 'Susunan panel';
+  @override
+  String get splitRight => 'Bagi ke kanan';
+  @override
+  String get splitDown => 'Bagi ke bawah';
+  @override
+  String get layoutTwoSideBySide => '2 panel (kanan-kiri)';
+  @override
+  String get layoutTwoTopBottom => '2 panel (atas-bawah)';
+  @override
+  String get layoutThreePanels => '3 panel';
+  @override
+  String get layoutFourGrid => '4 panel (2×2)';
+  @override
+  String get closePane => 'Tutup panel';
+  @override
+  String get switchPane => 'Pindah panel';
+  @override
   String get closeOthers => 'Tutup lainnya';
   @override
   String get closeToRight => 'Tutup di sebelah kanan';
