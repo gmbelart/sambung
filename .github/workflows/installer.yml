@@ -105,6 +105,10 @@ jobs:
           - { sistem: mac, os: macos-26 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    # Layar mesin Mac Intel di GitHub sering hilang atau macet. Hasilnya tetap
+    # terlihat, tetapi tidak menahan rilis. Versi Intel yang menentukan diuji di
+    # Mac Apple Silicon lewat Rosetta.
+    continue-on-error: ${{ matrix.os == 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -181,8 +185,20 @@ jobs:
           hdiutil detach /tmp/sambung-dmg
           codesign --verify --deep --strict /Applications/Sambung.app
           spctl --assess --type execute -v /Applications/Sambung.app || true
-          [ "$(uname -m)" != x86_64 ] || export UJI_LAMBAT=3
-          "$PY" installer/uji/uji_aplikasi.py gambar open /Applications/Sambung.app && hasil=0 || hasil=$?
+          uji() {
+            "$PY" installer/uji/uji_aplikasi.py "$@"
+          }
+          if [ "$(uname -m)" = x86_64 ]; then
+            UJI_LAMBAT=2 uji gambar open /Applications/Sambung.app && hasil=0 || hasil=$?
+          else
+            uji gambar/arm open /Applications/Sambung.app && hasil=0 || hasil=$?
+            sudo vmmap "$(pgrep -x Sambung)" | grep 'Code Type'
+            pkill -x Sambung; sleep 3
+            rm -r ~/Library/Application\ Support/dev.sambung.sambung
+            UJI_LAMBAT=1.5 uji gambar/intel open --arch x86_64 /Applications/Sambung.app || hasil=$?
+            # Pastikan yang berjalan memang versi Intel.
+            sudo vmmap "$(pgrep -x Sambung)" | grep 'Code Type.*X86-64'
+          fi
           # Bukti bila aplikasi atau layar mesin uji mati di tengah jalan.
           pgrep -l "Sambung|WindowServer" || true
           ls -la ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports || true
