@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'github.dart';
 import 'home_page.dart';
 import 'prefs.dart';
+import 'quick_unlock.dart';
 import 'sync.dart';
 import 'theme.dart';
 import 'unlock_page.dart';
@@ -35,6 +36,8 @@ class SambungApp extends StatefulWidget {
 class _SambungAppState extends State<SambungApp> {
   final _github = GitHub();
   late final AppLifecycleListener _lifecycle;
+  late final _quick = QuickUnlock(widget.prefs);
+  bool _wasLocked = false;
   SyncService? _sync;
   Future<void> _closing = Future.value();
 
@@ -54,7 +57,9 @@ class _SambungAppState extends State<SambungApp> {
       setState(() => _sync = SyncService(vault, _github));
 
   void _lock() => setState(() {
-    _closing = _sync!.stop();
+    _wasLocked = true;
+    // Kunci yang gagal dihapus tidak boleh menahan layar kunci.
+    _closing = Future.wait([_sync!.stop(), _quick.locked().catchError((_) {})]);
     _sync = null;
   });
 
@@ -76,9 +81,16 @@ class _SambungAppState extends State<SambungApp> {
                 file: widget.file,
                 github: _github,
                 ready: _closing,
+                quick: _quick,
+                auto: !_wasLocked,
                 onUnlocked: _open,
               )
-            : HomePage(sync: sync, prefs: widget.prefs, onLock: _lock),
+            : HomePage(
+                sync: sync,
+                prefs: widget.prefs,
+                quick: _quick,
+                onLock: _lock,
+              ),
       ),
     );
   }

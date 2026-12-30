@@ -6,6 +6,7 @@ import 'hosts_page.dart';
 import 'key_bar.dart';
 import 'palette.dart';
 import 'prefs.dart';
+import 'quick_unlock.dart';
 import 'settings_dialog.dart';
 import 'sync.dart';
 import 'sync_dialog.dart';
@@ -20,11 +21,13 @@ class HomePage extends StatefulWidget {
     required this.sync,
     required this.prefs,
     required this.onLock,
+    this.quick,
   });
 
   final SyncService sync;
   final Prefs prefs;
   final VoidCallback onLock;
+  final QuickUnlock? quick;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -298,7 +301,7 @@ class _HomePageState extends State<HomePage> {
 
   void _settings() => showDialog<void>(
     context: context,
-    builder: (_) => SettingsDialog(_prefs),
+    builder: (_) => SettingsDialog(_prefs, quick: widget.quick, vault: _vault),
   );
 
   Future<void> _palette() async {
@@ -334,7 +337,7 @@ class _HomePageState extends State<HomePage> {
             ),
           Command('Host baru', Icons.add, _edit),
           Command('Daftar host', Icons.grid_view, () => _select(null)),
-          Command('Tampilan', Icons.tune, _settings),
+          Command('Pengaturan', Icons.tune, _settings),
           Command('Kunci brankas', Icons.lock_outline, _lock),
         ],
       ),
@@ -448,7 +451,7 @@ class _HomePageState extends State<HomePage> {
   List<Widget> _globalActions() => [
     if (widget.sync.github.configured) SyncButton(widget.sync),
     IconButton(
-      tooltip: 'Tampilan',
+      tooltip: 'Pengaturan',
       icon: const Icon(Icons.tune),
       onPressed: _settings,
     ),
@@ -563,7 +566,7 @@ class _HomePageState extends State<HomePage> {
               value: () => _editSession(s),
               child: Text(s.saved ? 'Ubah host' : 'Simpan host'),
             ),
-            PopupMenuItem(value: _settings, child: const Text('Tampilan')),
+            PopupMenuItem(value: _settings, child: const Text('Pengaturan')),
             PopupMenuItem(
               value: () => _close(s),
               child: const Text('Tutup sesi'),
