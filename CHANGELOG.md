@@ -3,6 +3,11 @@
 Version numbers follow `major.minor.patch`, for example 1.2.3. The newest
 version is always at the top.
 
+## 1.0.1
+
+- Open the terminal right-click menu right away when pressing the mouse button,
+  without dropping terminal focus.
+
 ## 1.0.0
 
 First release, for Ubuntu, Windows, Mac and Android.

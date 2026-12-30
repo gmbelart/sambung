@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:xterm/src/ui/input_map.dart';
 import 'package:xterm/xterm.dart';
 
+import 'context_menu.dart';
 import 'prefs.dart';
 import 'strings.dart';
 import 'terminal_input.dart';
@@ -477,6 +478,7 @@ class _TerminalPaneState extends State<TerminalPane> {
   double? _startDistance;
   double _startFont = 0;
   PointerDownEvent? _down;
+  bool _menuOpen = false;
 
   Session get _s => widget.session;
 
@@ -489,6 +491,7 @@ class _TerminalPaneState extends State<TerminalPane> {
 
   @override
   void dispose() {
+    if (_menuOpen) dismissFastContextMenu();
     _s.input.composing.removeListener(_placeInput);
     super.dispose();
   }
@@ -519,31 +522,36 @@ class _TerminalPaneState extends State<TerminalPane> {
     _startDistance = null;
   }
 
-  Future<void> _menu(TapUpDetails details) async {
-    final box = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final p = box.globalToLocal(details.globalPosition);
+  void _menu(Offset position) {
     final hasSelection = _s.controller.selection != null;
-    await showMenu<void>(
+    final tr = context.tr;
+    _menuOpen = true;
+    showFastContextMenu(
       context: context,
-      position: RelativeRect.fromSize(p & Size.zero, box.size),
+      position: position,
+      onDismiss: () => _menuOpen = false,
       items: [
-        PopupMenuItem(
+        ContextMenuItem(
+          label: tr.copy,
+          icon: Icons.copy,
+          shortcut: '${appKeys}C',
           enabled: hasSelection,
-          onTap: _s.copy,
-          child: _MenuRow(Icons.copy, context.tr.copy, '${appKeys}C'),
+          onTap: () => unawaited(_s.copy()),
         ),
-        PopupMenuItem(
+        ContextMenuItem(
+          label: tr.paste,
+          icon: Icons.paste,
+          shortcut: '${appKeys}V',
           enabled: _s.status == SessionStatus.connected,
-          onTap: _s.paste,
-          child: _MenuRow(Icons.paste, context.tr.paste, '${appKeys}V'),
+          onTap: () => unawaited(_s.paste()),
         ),
-        PopupMenuItem(
+        ContextMenuItem(
+          label: tr.selectAll,
+          icon: Icons.select_all,
           onTap: _s.selectAll,
-          child: _MenuRow(Icons.select_all, context.tr.selectAll, ''),
         ),
       ],
     );
-    if (mounted) _s.focus.requestFocus();
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -635,26 +643,28 @@ class _TerminalPaneState extends State<TerminalPane> {
                       _tapped(e);
                     },
                     onPointerCancel: (e) => _lift(e.pointer),
-                    child: TerminalView(
-                      _s.terminal,
-                      key: _s.view,
-                      controller: _s.controller,
-                      focusNode: _s.focus,
-                      autofocus: true,
-                      theme: theme,
-                      padding: const EdgeInsets.all(8),
-                      scrollController: _s.scroll,
-                      // Teks masuk lewat TerminalInput.
-                      hardwareKeyboardOnly: true,
-                      textStyle: TerminalStyle(
-                        fontFamily: 'monospace',
-                        fontSize: widget.prefs.fontSize,
+                    child: RepaintBoundary(
+                      child: TerminalView(
+                        _s.terminal,
+                        key: _s.view,
+                        controller: _s.controller,
+                        focusNode: _s.focus,
+                        autofocus: true,
+                        theme: theme,
+                        padding: const EdgeInsets.all(8),
+                        scrollController: _s.scroll,
+                        // Teks masuk lewat TerminalInput.
+                        hardwareKeyboardOnly: true,
+                        textStyle: TerminalStyle(
+                          fontFamily: 'monospace',
+                          fontSize: widget.prefs.fontSize,
+                        ),
+                        onSecondaryTapDown: (d, _) => _menu(d.globalPosition),
+                        // Bawaan xterm mengambil Ctrl+A dan Ctrl+V, padahal
+                        // dipakai di shell.
+                        shortcuts: const {},
+                        onKeyEvent: _onKey,
                       ),
-                      onSecondaryTapUp: (d, _) => _menu(d),
-                      // Bawaan xterm mengambil Ctrl+A dan Ctrl+V, padahal
-                      // dipakai di shell.
-                      shortcuts: const {},
-                      onKeyEvent: _onKey,
                     ),
                   ),
                   _Composing(_s),
@@ -704,28 +714,6 @@ class _Composing extends StatelessWidget {
               ),
             ),
           ),
-  );
-}
-
-class _MenuRow extends StatelessWidget {
-  const _MenuRow(this.icon, this.label, this.shortcut);
-  final IconData icon;
-  final String label, shortcut;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    spacing: 12,
-    children: [
-      Icon(icon, size: 20),
-      Expanded(child: Text(label)),
-      Text(
-        shortcut,
-        style: TextStyle(
-          fontSize: 12,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
-    ],
   );
 }
 
