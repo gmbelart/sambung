@@ -249,6 +249,11 @@ abstract class Strings {
   String get closeSession;
   String get sessionMenu;
   String get duplicateSession;
+  String get duplicateTab;
+  String get closeOthers;
+  String get closeToRight;
+  String get closeToLeft;
+  String get closeAll;
   String get saveHost;
   String get backToTerminal;
   String get offerSaveHost;

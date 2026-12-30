@@ -399,6 +399,16 @@ class StringsEn extends Strings {
   @override
   String get duplicateSession => 'Duplicate session';
   @override
+  String get duplicateTab => 'Duplicate tab';
+  @override
+  String get closeOthers => 'Close others';
+  @override
+  String get closeToRight => 'Close to the right';
+  @override
+  String get closeToLeft => 'Close to the left';
+  @override
+  String get closeAll => 'Close all';
+  @override
   String get saveHost => 'Save host';
   @override
   String get backToTerminal => 'Back to terminal';

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'context_menu.dart';
 import 'host_dialog.dart';
 import 'hosts_page.dart';
 import 'key_bar.dart';
@@ -54,6 +55,7 @@ class _HomePageState extends State<HomePage> {
 
   /// Sesi yang tampil, null untuk daftar host.
   Session? _active;
+  bool _menuOpen = false;
 
   bool get _locked => widget.sync == null;
 
@@ -91,6 +93,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    if (_menuOpen) dismissFastContextMenu();
     for (final s in _sessions) {
       s.close();
     }
@@ -225,6 +228,113 @@ class _HomePageState extends State<HomePage> {
     } else {
       setState(() {});
     }
+  }
+
+  void _duplicate(Session s) {
+    if (s is SshSession && !_locked) {
+      _connect(s.host);
+    } else if (hasLocalShell) {
+      _openLocal();
+    } else if (s is SshSession) {
+      _connect(s.host);
+    }
+  }
+
+  void _closeMany(List<Session> targets, {Session? fallback}) {
+    if (targets.isEmpty) return;
+    final wasActive = _active;
+    var activeClosed = false;
+    for (final s in List.of(targets)) {
+      if (_sessions.remove(s)) {
+        _dismissed.remove(s);
+        s.close();
+        if (s == wasActive) activeClosed = true;
+      }
+    }
+    if (activeClosed) {
+      final next = fallback != null && _sessions.contains(fallback)
+          ? fallback
+          : _sessions.firstOrNull;
+      _select(next);
+    } else {
+      setState(() {});
+    }
+  }
+
+  void _closeOthers(Session s) => _closeMany([
+    for (final o in _sessions)
+      if (o != s) o,
+  ], fallback: s);
+
+  void _closeToRight(Session s) {
+    final i = _sessions.indexOf(s);
+    if (i >= 0 && i < _sessions.length - 1) {
+      _closeMany(_sessions.sublist(i + 1), fallback: s);
+    }
+  }
+
+  void _closeToLeft(Session s) {
+    final i = _sessions.indexOf(s);
+    if (i > 0) _closeMany(_sessions.sublist(0, i), fallback: s);
+  }
+
+  void _closeAll() => _closeMany(List.of(_sessions));
+
+  void _tabMenu(Session s, Offset position) {
+    final i = _sessions.indexOf(s);
+    if (i < 0) return;
+    final tr = context.tr;
+    _menuOpen = true;
+    showFastContextMenu(
+      context: context,
+      position: position,
+      onDismiss: () => _menuOpen = false,
+      items: [
+        ContextMenuItem(
+          label: tr.duplicateTab,
+          icon: Icons.content_copy_outlined,
+          onTap: () => _duplicate(s),
+        ),
+        if (s is SshSession)
+          ContextMenuItem(
+            label: s.saved ? tr.editHost : tr.saveHost,
+            icon: Icons.edit_outlined,
+            onTap: () => _editSession(s),
+          ),
+        const ContextMenuDivider(),
+        ContextMenuItem(
+          label: tr.close,
+          icon: Icons.close,
+          shortcut: s == _active ? '${appKeys}W' : '',
+          onTap: () => _close(s),
+        ),
+        ContextMenuItem(
+          label: tr.closeOthers,
+          icon: Icons.tab_unselected,
+          enabled: _sessions.length > 1,
+          onTap: () => _closeOthers(s),
+        ),
+        ContextMenuItem(
+          label: tr.closeToRight,
+          icon: Icons.arrow_forward,
+          enabled: i < _sessions.length - 1,
+          onTap: () => _closeToRight(s),
+        ),
+        ContextMenuItem(
+          label: tr.closeToLeft,
+          icon: Icons.arrow_back,
+          enabled: i > 0,
+          onTap: () => _closeToLeft(s),
+        ),
+        const ContextMenuDivider(),
+        ContextMenuItem(
+          label: tr.closeAll,
+          icon: Icons.clear_all,
+          danger: true,
+          onTap: _closeAll,
+        ),
+      ],
+    );
   }
 
   void _step(int by) {
@@ -581,6 +691,7 @@ class _HomePageState extends State<HomePage> {
                       active: s == _active,
                       onTap: () => _select(s),
                       onClose: () => _close(s),
+                      onSecondaryTap: (pos) => _tabMenu(s, pos),
                     ),
                   ),
                 if (hasLocalShell)
@@ -680,6 +791,13 @@ class _HomePageState extends State<HomePage> {
               value: () => _close(s),
               child: Text(context.tr.closeSession),
             ),
+            if (_sessions.length > 1) ...[
+              PopupMenuItem(
+                value: () => _closeOthers(s),
+                child: Text(context.tr.closeOthers),
+              ),
+              PopupMenuItem(value: _closeAll, child: Text(context.tr.closeAll)),
+            ],
           ],
         ),
       ],
@@ -872,6 +990,7 @@ class _Tab extends StatelessWidget {
     required this.active,
     required this.onTap,
     this.onClose,
+    this.onSecondaryTap,
     this.tooltip,
   });
 
@@ -881,6 +1000,7 @@ class _Tab extends StatelessWidget {
   final bool active;
   final VoidCallback onTap;
   final VoidCallback? onClose;
+  final void Function(Offset globalPosition)? onSecondaryTap;
 
   @override
   Widget build(BuildContext context) {
@@ -897,6 +1017,9 @@ class _Tab extends StatelessWidget {
         child: GestureDetector(
           // Klik tengah menutup tab, seperti di browser.
           onTertiaryTapUp: onClose == null ? null : (_) => onClose!(),
+          onSecondaryTapDown: onSecondaryTap == null
+              ? null
+              : (d) => onSecondaryTap!(d.globalPosition),
           child: InkWell(
             canRequestFocus: false,
             borderRadius: BorderRadius.circular(8),

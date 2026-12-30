@@ -3,8 +3,11 @@
 Version numbers follow `major.minor.patch`, for example 1.2.3. The newest
 version is always at the top.
 
-## 1.0.1
+## 1.1.0
 
+- Add a tab right-click menu with options to duplicate the tab, edit or save
+  the host, close, close others, close to the right, close to the left, and
+  close all. Also add Close others and Close all to the mobile session menu.
 - Open the terminal right-click menu right away when pressing the mouse button,
   without dropping terminal focus.
 

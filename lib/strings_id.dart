@@ -396,6 +396,16 @@ class StringsId extends Strings {
   @override
   String get duplicateSession => 'Duplikat sesi';
   @override
+  String get duplicateTab => 'Duplikat tab';
+  @override
+  String get closeOthers => 'Tutup lainnya';
+  @override
+  String get closeToRight => 'Tutup di sebelah kanan';
+  @override
+  String get closeToLeft => 'Tutup di sebelah kiri';
+  @override
+  String get closeAll => 'Tutup semua';
+  @override
   String get saveHost => 'Simpan host';
   @override
   String get backToTerminal => 'Kembali ke terminal';
