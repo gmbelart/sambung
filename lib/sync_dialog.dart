@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'github.dart';
+import 'recovery_dialog.dart';
 import 'sync.dart';
 import 'vault.dart';
 
@@ -118,6 +119,16 @@ class _SyncSetupDialogState extends State<SyncSetupDialog> {
     if (mounted) Navigator.pop(context, SyncSetup(_config!, opened));
   });
 
+  Future<void> _recover() async {
+    final opened = await showDialog<OpenedVault>(
+      context: context,
+      builder: (_) => RecoverDialog(_remoteText),
+    );
+    if (opened != null && mounted) {
+      Navigator.pop(context, SyncSetup(_config!, opened));
+    }
+  }
+
   Future<void> _browse(Uri url) async {
     var ok = false;
     try {
@@ -198,6 +209,13 @@ class _SyncSetupDialogState extends State<SyncSetupDialog> {
         obscureText: true,
         decoration: const InputDecoration(labelText: 'Master password'),
         onSubmitted: (_) => _openRemote(),
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          onPressed: _busy ? null : _recover,
+          child: const Text('Lupa master password?'),
+        ),
       ),
     ],
   };

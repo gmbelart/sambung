@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'prefs.dart';
 import 'quick_unlock.dart';
+import 'recovery_dialog.dart';
 import 'terminal_page.dart';
 import 'theme.dart';
 import 'vault.dart';
@@ -123,6 +124,7 @@ class SettingsDialog extends StatelessWidget {
                 ),
                 if (quick != null && quick!.supported && vault != null)
                   _QuickUnlockSwitch(quick!, vault!),
+                if (vault != null) RecoveryTile(vault!),
                 if (isTouch)
                   const Text(
                     'Di terminal, cubit dengan dua jari untuk mengubah ukuran '

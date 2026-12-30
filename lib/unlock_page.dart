@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'github.dart';
 import 'quick_unlock.dart';
+import 'recovery_dialog.dart';
 import 'sync_dialog.dart';
 import 'vault.dart';
 
@@ -141,6 +142,13 @@ class _UnlockPageState extends State<UnlockPage> {
       final vault = _isNew
           ? await Vault.create(widget.file, password, sync: _sync)
           : await Vault.unlock(widget.file, password);
+      if (_isNew && mounted) {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => SaveRecoveryDialog(vault),
+        );
+      }
       if (mounted) await _finish(vault);
     } on WrongPassword {
       if (mounted) setState(() => _error = 'Master password salah');
@@ -148,6 +156,23 @@ class _UnlockPageState extends State<UnlockPage> {
       if (mounted) setState(() => _error = 'Brankas tidak bisa dibuka: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _recover() async {
+    try {
+      await widget.ready;
+      final text = await widget.file.readAsString();
+      if (!mounted) return;
+      final opened = await showDialog<OpenedVault>(
+        context: context,
+        builder: (_) => RecoverDialog(text),
+      );
+      if (opened == null) return;
+      final vault = await Vault.restore(widget.file, opened);
+      if (mounted) await _finish(vault);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Brankas gagal dipulihkan: $e');
     }
   }
 
@@ -233,8 +258,7 @@ class _UnlockPageState extends State<UnlockPage> {
                 if (_isNew)
                   const Text(
                     'Buat satu master password untuk mengamankan semua host dan '
-                    'key. Simpan baik-baik, karena tidak bisa dipulihkan bila '
-                    'lupa.',
+                    'key.',
                     textAlign: TextAlign.center,
                   ),
                 _field(_password, 'Master password', first: true),
@@ -272,6 +296,11 @@ class _UnlockPageState extends State<UnlockPage> {
                     onPressed: _busy ? null : _quick,
                     icon: const Icon(Icons.fingerprint),
                     label: const Text('Pakai sidik jari atau PIN'),
+                  ),
+                if (!_isNew)
+                  TextButton(
+                    onPressed: _busy ? null : _recover,
+                    child: const Text('Lupa master password?'),
                   ),
                 if (_isNew && _sync == null && widget.github.configured)
                   TextButton(
