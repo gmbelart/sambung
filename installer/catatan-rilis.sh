@@ -11,4 +11,4 @@ notes=$(awk -v h="## $version" '$0 == h {on = 1; next} /^## / {on = 0} on' CHANG
   exit 1
 }
 printf '## Yang baru\n%s\n\n' "$notes"
-sed "s/<versi>/$version/g" installer/README.md
+cat installer/README.md

@@ -208,6 +208,11 @@ jobs:
         run: |
           version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)
           [ "$TAG" = "v$version" ] || { echo "Tag $TAG tidak sama dengan versi $version"; exit 1; }
+          # Nama tetap, supaya tautan releases/latest/download/... tidak berubah
+          # di tiap versi.
+          mv dist/*.deb dist/Sambung-Ubuntu.deb
+          mv dist/*.exe dist/Sambung-Windows.exe
+          mv dist/*.dmg dist/Sambung-Mac.dmg
           (cd dist && sha256sum * > SHA256SUMS.txt)
           installer/catatan-rilis.sh > "$RUNNER_TEMP/catatan.md"
           gh release create "$TAG" dist/* --draft --verify-tag --title "Sambung $version" --notes-file "$RUNNER_TEMP/catatan.md"

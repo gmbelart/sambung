@@ -2,12 +2,12 @@
 
 | Sistem | File | Syarat |
 | --- | --- | --- |
-| Ubuntu | `sambung_<versi>_amd64.deb` | Ubuntu 22.04 atau lebih baru, 64-bit Intel/AMD |
-| Windows | `Sambung-<versi>-Windows.exe` | Windows 10 atau 11, 64-bit |
-| Mac | `Sambung-<versi>-Mac.dmg` | macOS 12 atau lebih baru, Apple Silicon atau Intel |
+| Ubuntu | `Sambung-Ubuntu.deb` | Ubuntu 22.04 atau lebih baru, 64-bit Intel/AMD |
+| Windows | `Sambung-Windows.exe` | Windows 10 atau 11, 64-bit |
+| Mac | `Sambung-Mac.dmg` | macOS 12 atau lebih baru, Apple Silicon atau Intel |
 
 **Ubuntu.** Buka file `.deb` dengan App Center, atau jalankan
-`sudo apt install ./sambung_<versi>_amd64.deb` di folder unduhan. Setelah itu
+`sudo apt install ./Sambung-Ubuntu.deb` di folder unduhan. Setelah itu
 Sambung ada di menu aplikasi.
 
 **Windows.** Buka file `.exe` lalu ikuti petunjuknya, tanpa perlu hak admin.
