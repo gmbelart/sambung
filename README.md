@@ -53,3 +53,7 @@ flutter build linux --release \
   --dart-define=GITHUB_CLIENT_ID=... \
   --dart-define=GITHUB_APP_SLUG=...
 ```
+
+## Lisensi
+
+[MIT](LICENSE)
