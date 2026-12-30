@@ -424,6 +424,16 @@ class StringsId extends Strings {
   @override
   String get closeAll => 'Tutup semua';
   @override
+  String get closeRunningTitle => 'Tutup sesi yang masih berjalan?';
+  @override
+  String get closeWindowTitle => 'Tutup Sambung?';
+  @override
+  String closeSessionWarning(String name) =>
+      'Program atau koneksi masih berjalan di $name.';
+  @override
+  String closeSessionsWarning(int n) =>
+      '$n sesi masih memiliki program atau koneksi yang berjalan.';
+  @override
   String get saveHost => 'Simpan host';
   @override
   String get backToTerminal => 'Kembali ke terminal';

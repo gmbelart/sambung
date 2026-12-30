@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -56,7 +59,9 @@ class _HomePageState extends State<HomePage> {
 
   /// Tab yang tampil, null untuk daftar host.
   WorkspaceTab? _active;
+  late final AppLifecycleListener _lifecycle;
   bool _menuOpen = false;
+  bool _confirmingExit = false;
 
   bool get _locked => widget.sync == null;
   List<Session> get _allSessions => [for (final t in _tabs) ...t.sessions];
@@ -74,6 +79,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onExitRequested: _onExitRequested);
     if (widget.startLocal) _openLocal();
   }
 
@@ -106,12 +112,31 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     if (_menuOpen) dismissFastContextMenu();
     for (final s in _allSessions) {
       s.close();
     }
     _search.dispose();
     super.dispose();
+  }
+
+  Future<AppExitResponse> _onExitRequested() async {
+    final busy = _allSessions.where((s) => s.isBusy).length;
+    if (busy == 0) return AppExitResponse.exit;
+    if (_confirmingExit) return AppExitResponse.cancel;
+    _confirmingExit = true;
+    try {
+      final ok = await _ask(
+        context.tr.closeWindowTitle,
+        context.tr.closeSessionsWarning(busy),
+        context.tr.close,
+        danger: true,
+      );
+      return ok ? AppExitResponse.exit : AppExitResponse.cancel;
+    } finally {
+      _confirmingExit = false;
+    }
   }
 
   // Dialog
@@ -286,6 +311,19 @@ class _HomePageState extends State<HomePage> {
     if (next != null) _focusPane(tab, next);
   }
 
+  Future<bool> _confirmClose(Iterable<Session> sessions) async {
+    final busy = [
+      for (final s in sessions)
+        if (s.isBusy) s,
+    ];
+    if (busy.isEmpty) return true;
+    final tr = context.tr;
+    final body = busy.length == 1
+        ? tr.closeSessionWarning(_title(busy.first))
+        : tr.closeSessionsWarning(busy.length);
+    return _ask(tr.closeRunningTitle, body, tr.close, danger: true);
+  }
+
   void _closeSessionNow(Session s) {
     final tab = _tabOf(s);
     if (tab == null) return;
@@ -308,6 +346,12 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _requestCloseSession(Session s) async {
+    if (_tabOf(s) == null) return;
+    if (!await _confirmClose([s]) || !mounted) return;
+    _closeSessionNow(s);
+  }
+
   void _closeTabNow(WorkspaceTab tab) {
     final i = _tabs.indexOf(tab);
     if (i < 0) return;
@@ -321,6 +365,12 @@ class _HomePageState extends State<HomePage> {
     } else {
       setState(() {});
     }
+  }
+
+  Future<void> _requestCloseTab(WorkspaceTab tab) async {
+    if (!_tabs.contains(tab)) return;
+    if (!await _confirmClose(tab.sessions) || !mounted) return;
+    _closeTabNow(tab);
   }
 
   void _duplicateTab(WorkspaceTab tab) {
@@ -359,24 +409,38 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  void _closeOthers(WorkspaceTab tab) => _closeManyTabsNow([
+  Future<void> _requestCloseManyTabs(
+    List<WorkspaceTab> targets, {
+    WorkspaceTab? fallback,
+  }) async {
+    final openTargets = [
+      for (final t in targets)
+        if (_tabs.contains(t)) t,
+    ];
+    if (openTargets.isEmpty) return;
+    final sessions = [for (final t in openTargets) ...t.sessions];
+    if (!await _confirmClose(sessions) || !mounted) return;
+    _closeManyTabsNow(openTargets, fallback: fallback);
+  }
+
+  Future<void> _closeOthers(WorkspaceTab tab) => _requestCloseManyTabs([
     for (final o in _tabs)
       if (o != tab) o,
   ], fallback: tab);
 
-  void _closeToRight(WorkspaceTab tab) {
+  Future<void> _closeToRight(WorkspaceTab tab) {
     final i = _tabs.indexOf(tab);
-    if (i >= 0 && i < _tabs.length - 1) {
-      _closeManyTabsNow(_tabs.sublist(i + 1), fallback: tab);
-    }
+    if (i < 0 || i >= _tabs.length - 1) return Future.value();
+    return _requestCloseManyTabs(_tabs.sublist(i + 1), fallback: tab);
   }
 
-  void _closeToLeft(WorkspaceTab tab) {
+  Future<void> _closeToLeft(WorkspaceTab tab) {
     final i = _tabs.indexOf(tab);
-    if (i > 0) _closeManyTabsNow(_tabs.sublist(0, i), fallback: tab);
+    if (i <= 0) return Future.value();
+    return _requestCloseManyTabs(_tabs.sublist(0, i), fallback: tab);
   }
 
-  void _closeAll() => _closeManyTabsNow(List.of(_tabs));
+  Future<void> _closeAll() => _requestCloseManyTabs(List.of(_tabs));
 
   void _tabMenu(WorkspaceTab tab, Offset position) {
     final i = _tabs.indexOf(tab);
@@ -405,32 +469,32 @@ class _HomePageState extends State<HomePage> {
           label: tr.close,
           icon: Icons.close,
           shortcut: tab == _active && !tab.isSplit ? '${appKeys}W' : '',
-          onTap: () => _closeTabNow(tab),
+          onTap: () => unawaited(_requestCloseTab(tab)),
         ),
         ContextMenuItem(
           label: tr.closeOthers,
           icon: Icons.tab_unselected,
           enabled: _tabs.length > 1,
-          onTap: () => _closeOthers(tab),
+          onTap: () => unawaited(_closeOthers(tab)),
         ),
         ContextMenuItem(
           label: tr.closeToRight,
           icon: Icons.arrow_forward,
           enabled: i < _tabs.length - 1,
-          onTap: () => _closeToRight(tab),
+          onTap: () => unawaited(_closeToRight(tab)),
         ),
         ContextMenuItem(
           label: tr.closeToLeft,
           icon: Icons.arrow_back,
           enabled: i > 0,
-          onTap: () => _closeToLeft(tab),
+          onTap: () => unawaited(_closeToLeft(tab)),
         ),
         const ContextMenuDivider(),
         ContextMenuItem(
           label: tr.closeAll,
           icon: Icons.clear_all,
           danger: true,
-          onTap: _closeAll,
+          onTap: () => unawaited(_closeAll()),
         ),
       ],
     );
@@ -493,7 +557,7 @@ class _HomePageState extends State<HomePage> {
             icon: Icons.close,
             shortcut: '${appKeys}W',
             danger: true,
-            onTap: () => _closeSessionNow(tab.focused),
+            onTap: () => unawaited(_requestCloseSession(tab.focused)),
           ),
         ],
       ],
@@ -689,7 +753,7 @@ class _HomePageState extends State<HomePage> {
               Command(
                 tr.closePane,
                 Icons.close,
-                () => _closeSessionNow(tab.focused),
+                () => unawaited(_requestCloseSession(tab.focused)),
                 subtitle: '${appKeys}W',
               ),
           ],
@@ -739,7 +803,7 @@ class _HomePageState extends State<HomePage> {
       if (app && k == LogicalKeyboardKey.keyW) {
         run = () {
           if (_active != null) {
-            _closeSessionNow(_active!.focused);
+            unawaited(_requestCloseSession(_active!.focused));
           }
         };
       }
@@ -827,8 +891,13 @@ class _HomePageState extends State<HomePage> {
                         trailing: IconButton(
                           tooltip: context.tr.closeNamed(_title(s)),
                           icon: const Icon(Icons.close),
-                          onPressed: () {
-                            _closeSessionNow(s);
+                          onPressed: () async {
+                            await _requestCloseSession(s);
+                            if (!mounted ||
+                                !sheet.mounted ||
+                                _tabOf(s) != null) {
+                              return;
+                            }
                             if (_tabs.isEmpty) {
                               Navigator.pop(sheet);
                             } else {
@@ -920,7 +989,7 @@ class _HomePageState extends State<HomePage> {
                       paneCount: tab.count,
                       active: tab == _active,
                       onTap: () => _select(tab),
-                      onClose: () => _closeTabNow(tab),
+                      onClose: () => unawaited(_requestCloseTab(tab)),
                       onSecondaryTap: (pos) => _tabMenu(tab, pos),
                     ),
                   ),
@@ -1042,11 +1111,11 @@ class _HomePageState extends State<HomePage> {
             PopupMenuItem(value: _settings, child: Text(context.tr.settings)),
             if (tab.isSplit)
               PopupMenuItem(
-                value: () => _closeSessionNow(s),
+                value: () => _requestCloseSession(s),
                 child: Text(context.tr.closePane),
               ),
             PopupMenuItem(
-              value: () => _closeTabNow(tab),
+              value: () => _requestCloseTab(tab),
               child: Text(context.tr.closeSession),
             ),
             if (_tabs.length > 1) ...[
@@ -1131,7 +1200,7 @@ class _HomePageState extends State<HomePage> {
         autofocus: isActiveTab,
         onAppKey: _onAppKey,
         onEdit: () => _editSession(s as SshSession),
-        onClose: () => _closeSessionNow(s),
+        onClose: () => unawaited(_requestCloseSession(s)),
         onSplitRight: canSplit
             ? () => _splitPane(tab, s, Axis.horizontal)
             : null,
@@ -1162,7 +1231,7 @@ class _HomePageState extends State<HomePage> {
                 onSplitDown: canSplit
                     ? () => _splitPane(tab, s, Axis.vertical)
                     : null,
-                onClose: () => _closeSessionNow(s),
+                onClose: () => unawaited(_requestCloseSession(s)),
               ),
               Expanded(
                 child: TerminalPane(
@@ -1172,7 +1241,7 @@ class _HomePageState extends State<HomePage> {
                   autofocus: isActiveTab && isFocused,
                   onAppKey: _onAppKey,
                   onEdit: () => _editSession(s as SshSession),
-                  onClose: () => _closeSessionNow(s),
+                  onClose: () => unawaited(_requestCloseSession(s)),
                   onFocus: () => _focusPane(tab, s),
                   onSplitRight: canSplit
                       ? () => _splitPane(tab, s, Axis.horizontal)
@@ -1180,7 +1249,7 @@ class _HomePageState extends State<HomePage> {
                   onSplitDown: canSplit
                       ? () => _splitPane(tab, s, Axis.vertical)
                       : null,
-                  onClosePane: () => _closeSessionNow(s),
+                  onClosePane: () => unawaited(_requestCloseSession(s)),
                 ),
               ),
             ],

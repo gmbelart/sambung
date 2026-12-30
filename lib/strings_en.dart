@@ -427,6 +427,17 @@ class StringsEn extends Strings {
   @override
   String get closeAll => 'Close all';
   @override
+  String get closeRunningTitle => 'Close running session?';
+  @override
+  String get closeWindowTitle => 'Close Sambung?';
+  @override
+  String closeSessionWarning(String name) =>
+      'A program or connection is still running in $name.';
+  @override
+  String closeSessionsWarning(int n) => n == 1
+      ? '1 session still has a running program or connection.'
+      : '$n sessions still have running programs or connections.';
+  @override
   String get saveHost => 'Save host';
   @override
   String get backToTerminal => 'Back to terminal';

@@ -88,6 +88,9 @@ abstract class Session extends ChangeNotifier {
   bool _closed = false;
   bool get closed => _closed;
 
+  /// Apakah program atau koneksi di sesi ini masih aktif berjalan.
+  bool get isBusy => false;
+
   /// Tab dengan id yang sama diberi nomor urut.
   String get id;
   String label(Strings tr);
@@ -278,6 +281,9 @@ class SshSession extends Session {
 
   @override
   String get id => host.id;
+
+  @override
+  bool get isBusy => status == SessionStatus.connected;
 
   @override
   String label(Strings tr) => host.label;

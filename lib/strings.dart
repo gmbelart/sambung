@@ -263,6 +263,10 @@ abstract class Strings {
   String get closeToRight;
   String get closeToLeft;
   String get closeAll;
+  String get closeRunningTitle;
+  String get closeWindowTitle;
+  String closeSessionWarning(String name);
+  String closeSessionsWarning(int n);
   String get saveHost;
   String get backToTerminal;
   String get offerSaveHost;

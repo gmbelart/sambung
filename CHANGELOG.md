@@ -3,8 +3,10 @@
 Version numbers follow `major.minor.patch`, for example 1.2.3. The newest
 version is always at the top.
 
-## 1.2.0
+## 1.3.0
 
+- Ask for confirmation before closing the app window, a tab, or a split pane
+  when a local foreground program or an SSH connection is still running.
 - Split tabs into multiple terminal panes: side-by-side, top-and-bottom,
   3-panel, 2×2 grid, or arbitrary nested splits, with draggable dividers,
   preset layout button, pane context menu items, and keyboard shortcuts to
