@@ -192,12 +192,12 @@ jobs:
             UJI_LAMBAT=2 uji gambar open /Applications/Sambung.app && hasil=0 || hasil=$?
           else
             uji gambar/arm open /Applications/Sambung.app && hasil=0 || hasil=$?
-            sudo vmmap "$(pgrep -x Sambung)" | grep 'Code Type'
+            sudo vmmap "$(pgrep -xo Sambung)" | grep 'Code Type'
             pkill -x Sambung; sleep 3
             rm -r ~/Library/Application\ Support/dev.sambung.sambung
             UJI_LAMBAT=1.5 uji gambar/intel open --arch x86_64 /Applications/Sambung.app || hasil=$?
             # Pastikan yang berjalan memang versi Intel.
-            sudo vmmap "$(pgrep -x Sambung)" | grep 'Code Type.*X86-64'
+            sudo vmmap "$(pgrep -xo Sambung)" | grep 'Code Type.*X86-64'
           fi
           # Bukti bila aplikasi atau layar mesin uji mati di tengah jalan.
           pgrep -l "Sambung|WindowServer" || true
