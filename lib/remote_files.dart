@@ -393,7 +393,7 @@ Future<File?> resolveDownloadTarget(
   File target,
   Future<ConflictChoice?> Function(String name) onConflict,
 ) async {
-  if (!await target.exists()) return target;
+  if (!target.existsSync()) return target;
   final choice = await onConflict(_localBaseName(target.path));
   switch (choice) {
     case ConflictChoice.replace:

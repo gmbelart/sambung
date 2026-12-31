@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 // SLOT-01 import
 import 'context_menu.dart';
 // SLOT-05 import
+import 'files_page.dart';
 import 'host_dialog.dart';
 import 'hosts_page.dart';
 import 'key_bar.dart';
@@ -613,6 +614,13 @@ class _HomePageState extends State<HomePage> {
             onTap: () => _editSession(single),
           ),
         // SLOT-05 menu tab
+        if (single is SshSession && single.status == SessionStatus.connected)
+          ContextMenuItem(
+            label: tr.filesTitle,
+            icon: Icons.folder_outlined,
+            shortcut: filesKeys,
+            onTap: () => _openFiles(single),
+          ),
         //
         // SLOT-06 menu tab
         const ContextMenuDivider(),
@@ -868,6 +876,17 @@ class _HomePageState extends State<HomePage> {
   // SLOT-03 buka daftar perintah
 
   // SLOT-05 buka file server
+  void _openFiles(SshSession session) {
+    if (session.status != SessionStatus.connected) return;
+    unawaited(
+      FilesPage.open(
+        context,
+        session: session,
+        title: _title(session),
+        brightness: Theme.of(context).brightness,
+      ),
+    );
+  }
 
   // SLOT-06 buka daftar port
 
@@ -942,6 +961,14 @@ class _HomePageState extends State<HomePage> {
             // SLOT-04 palet
             //
             // SLOT-05 palet
+            if (tab.focusedSession case final SshSession s
+                when s.status == SessionStatus.connected)
+              Command(
+                tr.filesTitle,
+                Icons.folder_outlined,
+                () => _openFiles(s),
+                subtitle: filesKeys,
+              ),
             //
             // SLOT-06 palet
           ],
@@ -1011,6 +1038,12 @@ class _HomePageState extends State<HomePage> {
       // SLOT-04 pintasan
       //
       // SLOT-05 pintasan
+      if ((isMac ? cmd && !shift : ctrl && shift) &&
+          k == LogicalKeyboardKey.keyO &&
+          _activeSession is SshSession &&
+          _activeSession!.status == SessionStatus.connected) {
+        run = () => _openFiles(_activeSession! as SshSession);
+      }
       //
       // Ctrl+K milik shell, jadi hanya dipakai di daftar host.
       if (!shift && k == LogicalKeyboardKey.keyK && _active == null) {
@@ -1391,6 +1424,13 @@ class _HomePageState extends State<HomePage> {
             // SLOT-04 menu HP
             //
             // SLOT-05 menu HP
+            if (focused is SessionItem &&
+                focused.session is SshSession &&
+                focused.session.status == SessionStatus.connected)
+              PopupMenuItem(
+                value: () => _openFiles(focused.session as SshSession),
+                child: Text(context.tr.filesTitle),
+              ),
             //
             // SLOT-06 menu HP
             PopupMenuItem(value: _settings, child: Text(context.tr.settings)),
@@ -1510,6 +1550,7 @@ class _HomePageState extends State<HomePage> {
         // SLOT-03 argumen
         //
         // SLOT-05 argumen
+        onOpenFiles: session is SshSession ? () => _openFiles(session) : null,
       ),
       PickerItem() => _PanePicker(
         key: item.key,

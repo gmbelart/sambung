@@ -33,6 +33,7 @@ class SettingsDialog extends StatelessWidget {
     // SLOT-04 pintasan
     //
     // SLOT-05 pintasan
+    (tr.filesTitle, '${appKeys}O'),
     (tr.fontSize, '${isMac ? 'Cmd' : 'Ctrl'}+ +  /  -  /  0'),
   ];
 
