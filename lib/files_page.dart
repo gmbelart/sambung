@@ -18,10 +18,30 @@ String get filesKeys => '${appKeys}O';
 
 /// Berkas yang dipilih pengguna untuk diunggah, mendukung desktop maupun Android.
 class PickedUploadFile {
-  const PickedUploadFile({required this.name, required this.file});
+  const PickedUploadFile({
+    required this.name,
+    required this.file,
+    this.isCopy = false,
+  });
 
   final String name;
   final File file;
+
+  /// Pemilih berkas Android menyalin pilihan pengguna ke cache aplikasi.
+  /// Hanya salinan seperti itu yang boleh dihapus, bukan berkas asli pengguna.
+  final bool isCopy;
+
+  /// Menghapus salinannya bila tidak diperlukan lagi.
+  void discard() {
+    if (!isCopy) return;
+    try {
+      if (file.existsSync()) file.deleteSync();
+      // Tiap salinan punya folder sendiri. Yang masih berisi tidak terhapus.
+      file.parent.deleteSync();
+    } on FileSystemException {
+      // Sisanya dibersihkan Android bersama cache.
+    }
+  }
 }
 
 /// Jembatan pemilih berkas dan penyimpanan Android agar bisa ditiru saat tes.
@@ -47,12 +67,19 @@ class SystemFilePickerBridge implements FilePickerBridge {
   @override
   Future<List<PickedUploadFile>> pickUploadFiles() async {
     final files = await fs.openFiles();
+    final cache = usesAndroidSaver ? (await tempDirectory()).path : null;
     final result = <PickedUploadFile>[];
     for (final x in files) {
       final path = x.path;
       if (path.isNotEmpty && File(path).existsSync()) {
         final name = x.name.isNotEmpty ? x.name : _nameFromPath(path);
-        result.add(PickedUploadFile(name: name, file: File(path)));
+        result.add(
+          PickedUploadFile(
+            name: name,
+            file: File(path),
+            isCopy: cache != null && path.startsWith('$cache/'),
+          ),
+        );
       }
     }
     return result;
@@ -816,6 +843,22 @@ class _FilesPageState extends State<FilesPage> {
   Future<void> _upload() async {
     if (!_canAct) return;
     final picked = await widget.picker.pickUploadFiles();
+    final unused = picked.toSet();
+    try {
+      await _enqueueUploads(picked, unused);
+    } finally {
+      for (final item in unused) {
+        item.discard();
+      }
+    }
+  }
+
+  /// Berkas yang masuk antrean dikeluarkan dari [unused], lalu salinannya
+  /// dibersihkan saat transfernya berakhir dengan cara apa pun.
+  Future<void> _enqueueUploads(
+    List<PickedUploadFile> picked,
+    Set<PickedUploadFile> unused,
+  ) async {
     if (picked.isEmpty || !mounted || !_canAct) return;
 
     final targetDir = _currentPath;
@@ -852,19 +895,26 @@ class _FilesPageState extends State<FilesPage> {
         total = item.file.lengthSync();
       } catch (_) {}
       final name = remoteBaseName(remotePath);
-      _queue.enqueue(
+      unused.remove(item);
+      final transfer = _queue.enqueue(
         name: name,
         direction: TransferDirection.upload,
         remotePath: remotePath,
         localPath: item.file.path,
         totalBytes: total,
-        runner: (onProgress, cancel) => files.upload(
-          item.file,
-          remotePath!,
-          onProgress: onProgress,
-          cancel: cancel,
-        ),
+        runner: (onProgress, cancel) => files
+            .upload(
+              item.file,
+              remotePath!,
+              onProgress: onProgress,
+              cancel: cancel,
+            )
+            .whenComplete(item.discard),
       );
+      // Dibatalkan selagi antre: runner di atas tidak pernah jalan.
+      transfer.addListener(() {
+        if (transfer.state == TransferState.cancelled) item.discard();
+      });
     }
   }
 

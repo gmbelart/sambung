@@ -684,6 +684,80 @@ void main() {
     },
   );
 
+  testWidgets('salinan pemilih berkas Android selalu dibersihkan', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    PickedUploadFile pick(String name, {bool isCopy = true}) {
+      final dir = Directory('${tempDir.path}/salinan-$name')..createSync();
+      final file = File('${dir.path}/$name')..writeAsStringSync('rahasia');
+      return PickedUploadFile(name: name, file: file, isCopy: isCopy);
+    }
+
+    final original = pick('asli.txt', isCopy: false);
+    final finished = [pick('selesai.txt'), pick('gagal.txt')];
+    final skipped = pick('notes.txt');
+    final held = [pick('jalan1.txt'), pick('jalan2.txt')];
+    final queued = pick('antre.txt');
+
+    final sample = sampleFiles();
+    final fake = _FakeRemoteFiles(
+      homePath: sample.homePath,
+      dirs: sample.dirs,
+      onUpload: (file, remotePath, onProgress, cancel) async {
+        if (remotePath.contains('gagal')) {
+          throw AppException((tr) => tr.filesDiskFull);
+        }
+        if (!remotePath.contains('jalan')) return;
+        final stop = Completer<void>();
+        cancel?.onCancel(stop.complete);
+        await stop.future;
+        throw const TransferCancelled();
+      },
+    );
+    final tr = Language.en.strings;
+    VoidCallback? closeSession;
+    await tester.pumpWidget(
+      _app(
+        child: FilesPage(
+          title: 'srv',
+          openRemote: () async => fake,
+          picker: _FakePicker(
+            uploadFiles: [original, ...finished, skipped, ...held, queued],
+          ),
+          registerClose: (cb) {
+            closeSession = cb;
+            return () => closeSession = null;
+          },
+          onDismiss: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(tr.filesUpload));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(tr.filesSkip));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    for (final item in [...finished, skipped]) {
+      expect(item.file.parent.existsSync(), isFalse, reason: item.name);
+    }
+    for (final item in [...held, queued]) {
+      expect(item.file.existsSync(), isTrue, reason: item.name);
+    }
+
+    closeSession!();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    for (final item in [...held, queued]) {
+      expect(item.file.parent.existsSync(), isFalse, reason: item.name);
+    }
+    expect(original.file.existsSync(), isTrue);
+  });
+
   testWidgets('unduh di desktop menangani bentrok dan menyimpan file', (
     tester,
   ) async {
