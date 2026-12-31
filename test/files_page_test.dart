@@ -770,6 +770,35 @@ void main() {
     expect(find.text(tr.filesTransferCancelled), findsOneWidget);
   });
 
+  testWidgets('saluran Android sambung/berkas mengirim sourcePath & fileName', (
+    tester,
+  ) async {
+    const channel = MethodChannel('sambung/berkas');
+    final calls = <Map<Object?, Object?>>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      expect(call.method, 'saveFile');
+      calls.add(call.arguments as Map<Object?, Object?>);
+      return calls.length == 1;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+
+    const bridge = SystemFilePickerBridge();
+    final f = File('${tempDir.path}/x.txt');
+    expect(await bridge.saveOnAndroid(f, 'contoh.txt'), isTrue);
+    expect(await bridge.saveOnAndroid(f, 'batal.txt'), isFalse);
+    expect(calls, [
+      {'sourcePath': f.path, 'fileName': 'contoh.txt'},
+      {'sourcePath': f.path, 'fileName': 'batal.txt'},
+    ]);
+  });
+
   testWidgets(
     'koneksi putus tetap menampilkan daftar dan pulih saat muat ulang',
     (tester) async {
