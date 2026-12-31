@@ -704,6 +704,121 @@ class StringsEn extends Strings {
   String searchCount(int current, int total) => '$current of $total';
 
   // SLOT-05 file di server
+  @override
+  String get filesTitle => 'Server files';
+  @override
+  String get filesUp => 'Parent folder';
+  @override
+  String get filesRefresh => 'Refresh';
+  @override
+  String get filesPathHint => 'Enter folder path';
+  @override
+  String get filesGo => 'Go to folder';
+  @override
+  String get filesShowHidden => 'Show hidden files';
+  @override
+  String get filesHideHidden => 'Hide hidden files';
+  @override
+  String get filesNewFolder => 'New folder';
+  @override
+  String get filesUpload => 'Upload';
+  @override
+  String get filesDownload => 'Download';
+  @override
+  String get filesRename => 'Rename';
+  @override
+  String get filesCopyPath => 'Copy path';
+  @override
+  String get filesPathCopied => 'Path copied';
+  @override
+  String get filesEmptyFolder => 'This folder is empty';
+  @override
+  String get filesLoading => 'Opening folder...';
+  @override
+  String get filesBrokenLink => 'Broken link';
+  @override
+  String get filesLink => 'Link';
+  @override
+  String get filesFolderName => 'Folder name';
+  @override
+  String get filesNewName => 'New name';
+  @override
+  String get filesInvalidName => 'Name cannot contain / or be . or ..';
+  @override
+  String filesDeleteTitle(String name) => 'Delete $name?';
+  @override
+  String get filesDeleteFileBody =>
+      'This file will be permanently deleted from the server.';
+  @override
+  String get filesDeleteLinkBody =>
+      'Only this link will be removed. Its target will not be touched.';
+  @override
+  String get filesDeleteEmptyFolderBody =>
+      'This empty folder will be deleted from the server.';
+  @override
+  String filesDeleteFolderBody(int count) => count == 1
+      ? 'This folder and 1 item inside it will be permanently deleted.'
+      : 'This folder and $count items inside it will be permanently deleted.';
+  @override
+  String get filesCounting => 'Counting folder contents...';
+  @override
+  String get filesConflictTitle => 'File already exists';
+  @override
+  String filesConflictBody(String name) =>
+      '"$name" already exists here. What should happen?';
+  @override
+  String get filesReplace => 'Replace';
+  @override
+  String get filesKeepBoth => 'Keep both';
+  @override
+  String get filesSkip => 'Skip';
+  @override
+  String get filesTransfers => 'Transfers';
+  @override
+  String get filesClearDone => 'Clear finished';
+  @override
+  String get filesQueued => 'Waiting';
+  @override
+  String get filesTransferDone => 'Done';
+  @override
+  String get filesTransferCancelled => 'Cancelled';
+  @override
+  String get filesCancelTransfer => 'Cancel transfer';
+  @override
+  String get filesCloseBusyTitle => 'Transfers are still running';
+  @override
+  String filesCloseBusyBody(int count) => count == 1
+      ? '1 transfer is still running. Closing will cancel it.'
+      : '$count transfers are still running. Closing will cancel them.';
+  @override
+  String get filesCloseAndCancel => 'Close and cancel';
+  @override
+  String get filesDisconnected =>
+      'Connection lost. Reconnect the session, then tap Refresh.';
+  @override
+  String get filesPermissionDenied => 'Permission denied.';
+  @override
+  String get filesNotFound => 'File or folder not found.';
+  @override
+  String get filesDiskFull => 'Not enough storage space.';
+  @override
+  String get filesSftpUnsupported => 'This server does not support SFTP.';
+  @override
+  String get filesConnectionLost => 'Connection lost.';
+  @override
+  String get filesAlreadyExists => 'That name is already taken.';
+  @override
+  String filesOperationFailed(String why) => 'Could not complete action: $why';
+  @override
+  String filesMoreActions(String name) => 'Actions for $name';
+  @override
+  String get filesEditPath => 'Edit path';
+  @override
+  String filesUploaded(String name) => 'Uploaded $name';
+  @override
+  String filesDownloaded(String name) => 'Downloaded $name';
+  @override
+  String get filesSaveFailed => 'Could not save the file.';
 
   // SLOT-06 port forwarding
   @override

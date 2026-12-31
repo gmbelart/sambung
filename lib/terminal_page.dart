@@ -112,6 +112,17 @@ abstract class Session extends ChangeNotifier {
 
   bool _closed = false;
   bool get closed => _closed;
+  final _closeListeners = <VoidCallback>[];
+
+  void addCloseListener(VoidCallback cb) {
+    if (_closed) {
+      cb();
+    } else {
+      _closeListeners.add(cb);
+    }
+  }
+
+  void removeCloseListener(VoidCallback cb) => _closeListeners.remove(cb);
 
   /// Apakah program atau koneksi di sesi ini masih aktif berjalan.
   bool get isBusy => false;
@@ -174,6 +185,10 @@ abstract class Session extends ChangeNotifier {
   void close() {
     if (_closed) return;
     _closed = true;
+    for (final cb in List<VoidCallback>.of(_closeListeners)) {
+      cb();
+    }
+    _closeListeners.clear();
     detach();
     release();
     // Terminal masih terpasang sampai frame berikutnya.
@@ -796,6 +811,7 @@ class TerminalPane extends StatefulWidget {
     this.onSnippets,
     //
     // SLOT-05 parameter
+    this.onOpenFiles,
   });
 
   final Session session;
@@ -814,6 +830,7 @@ class TerminalPane extends StatefulWidget {
   final VoidCallback? onSnippets;
 
   // SLOT-05 panggilan dari menu
+  final VoidCallback? onOpenFiles;
 
   @override
   State<TerminalPane> createState() => _TerminalPaneState();
@@ -1054,6 +1071,13 @@ class _TerminalPaneState extends State<TerminalPane> {
           ),
         //
         // SLOT-05 menu klik kanan
+        if (widget.onOpenFiles != null && _s.status == SessionStatus.connected)
+          ContextMenuItem(
+            label: tr.filesTitle,
+            icon: Icons.folder_outlined,
+            shortcut: '${appKeys}O',
+            onTap: widget.onOpenFiles,
+          ),
         if (widget.onSplitRight != null || widget.onSplitDown != null) ...[
           const ContextMenuDivider(),
           if (widget.onSplitRight != null)
