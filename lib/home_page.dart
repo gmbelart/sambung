@@ -12,6 +12,7 @@ import 'hosts_page.dart';
 import 'key_bar.dart';
 import 'local_session.dart';
 // SLOT-06 import
+import 'forwards.dart';
 import 'palette.dart';
 import 'prefs.dart';
 import 'quick_unlock.dart';
@@ -615,6 +616,12 @@ class _HomePageState extends State<HomePage> {
         // SLOT-05 menu tab
         //
         // SLOT-06 menu tab
+        if (tab.focusedSession case final SshSession ssh)
+          ContextMenuItem(
+            label: tr.forwardsTitle,
+            icon: Icons.alt_route,
+            onTap: () => _openForwards(ssh),
+          ),
         const ContextMenuDivider(),
         ContextMenuItem(
           label: tr.close,
@@ -739,7 +746,9 @@ class _HomePageState extends State<HomePage> {
   String _tooltipOfTab(WorkspaceTab tab) {
     final s = _displaySessionOf(tab);
     if (s == null) return context.tr.chooseSession;
-    return '${s.subtitle}, ${s.statusText(context.tr).toLowerCase()}';
+    final base = '${s.subtitle}, ${s.statusText(context.tr).toLowerCase()}';
+    final ports = s is SshSession ? s.forwards.openCount : 0;
+    return ports > 0 ? '$base, ${context.tr.forwardsOpenCount(ports)}' : base;
   }
 
   Widget _iconOfTab(WorkspaceTab tab) {
@@ -870,6 +879,8 @@ class _HomePageState extends State<HomePage> {
   // SLOT-05 buka file server
 
   // SLOT-06 buka daftar port
+  void _openForwards(SshSession session) =>
+      unawaited(showPortForwardsPanel(context, session));
 
   void _settings() => showDialog<void>(
     context: context,
@@ -944,6 +955,13 @@ class _HomePageState extends State<HomePage> {
             // SLOT-05 palet
             //
             // SLOT-06 palet
+            if (tab.focusedSession case final SshSession ssh)
+              Command(
+                tr.forwardsTitle,
+                Icons.alt_route,
+                () => _openForwards(ssh),
+                subtitle: tr.forwardsPaletteHint,
+              ),
           ],
           if (hasLocalShell)
             Command(tr.newLocalTerminal, Icons.terminal, _openLocal),
@@ -1244,7 +1262,10 @@ class _HomePageState extends State<HomePage> {
     final display = _displaySessionOf(tab);
     return ListenableBuilder(
       key: ObjectKey(tab),
-      listenable: Listenable.merge([?display]),
+      listenable: Listenable.merge([
+        ?display,
+        if (display is SshSession) display.forwards,
+      ]),
       builder: (context, _) {
         final title = _titleOfTab(tab);
         final icon = _iconOfTab(tab);
@@ -1393,6 +1414,11 @@ class _HomePageState extends State<HomePage> {
             // SLOT-05 menu HP
             //
             // SLOT-06 menu HP
+            if (focused is SessionItem && focused.session is SshSession)
+              PopupMenuItem(
+                value: () => _openForwards(focused.session as SshSession),
+                child: Text(context.tr.forwardsTitle),
+              ),
             PopupMenuItem(value: _settings, child: Text(context.tr.settings)),
             if (tab.isSplit)
               PopupMenuItem(

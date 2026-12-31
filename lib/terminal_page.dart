@@ -19,6 +19,7 @@ import 'prefs.dart';
 // SLOT-04 import
 import 'ssh_link.dart';
 // SLOT-06 import
+import 'forwards.dart';
 import 'strings.dart';
 // SLOT-02 import
 import 'terminal_input.dart';
@@ -337,6 +338,7 @@ class SshSession extends Session {
     // SLOT-01 sesi ditutup
     _link?.close();
     // SLOT-06 sesi ditutup
+    unawaited(stopSessionForwards(this));
   }
 
   Future<String?> _password() async {
@@ -399,6 +401,13 @@ class SshSession extends Session {
       setStatus(SessionStatus.connected);
       // SLOT-01 tersambung
       // SLOT-06 buka port forwarding
+      unawaited(
+        forwards.open(
+          client,
+          host.forwards,
+          serverKey: '${host.address}:${host.port}',
+        ),
+      );
       for (final stream in [shell.stdout, shell.stderr]) {
         stream
             .cast<List<int>>()
