@@ -144,7 +144,6 @@ class SshLink {
   /// Null bila [close] dipanggil sebelum koneksi selesai dibuka.
   Future<SSHClient?> open() async {
     try {
-      // SLOT-07 soket lewat jump host
       final hops = jumpChain(host, vault.hosts);
       SSHClient? previous;
       Host? previousHost;
@@ -194,7 +193,6 @@ class SshLink {
     _closed = true;
     _client?.close();
     _client = null;
-    // SLOT-07 tutup jump host
     for (final hop in _hops.reversed) {
       hop.close();
     }

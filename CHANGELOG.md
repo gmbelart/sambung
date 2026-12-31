@@ -3,8 +3,26 @@
 Version numbers follow `major.minor.patch`, for example 1.2.3. The newest
 version is always at the top.
 
-## Unreleased
+## 1.6.0
 
+- Reconnect dropped SSH sessions automatically and keep the text on screen. The
+  new shell starts fresh, so running programs only survive inside tmux or
+  screen. You can turn this off in Settings.
+- On Android, keep SSH sessions alive in the background, with a notification
+  that has a Disconnect all button.
+- Run a command every time a host connects, for example
+  `tmux new -A -s work`.
+- Save commands you use often in the encrypted vault and run them in any session
+  with one tap or Ctrl+Shift+S (Cmd+S on Mac).
+- Search the terminal output with Ctrl+Shift+F (Cmd+F on Mac), across the whole
+  scrollback.
+- Browse files on the server over SFTP: upload, download, rename, delete and
+  create folders with Ctrl+Shift+O (Cmd+O on Mac). An interrupted upload does
+  not damage the file already on the server.
+- Forward ports per host: open a server's port on this device, open this
+  device's port on the server, or use the server as a SOCKS5 proxy. Ports open
+  again after a reconnect.
+- Connect through other saved hosts (jump hosts), up to five in a row.
 - Open web links from the terminal: hold Ctrl (Cmd on Mac) and click, or
   right-click for Open link and Copy link. On a phone, tap the link and choose
   Open link. Works for local and SSH sessions, also when a long address wraps

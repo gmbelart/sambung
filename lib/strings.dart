@@ -348,7 +348,6 @@ abstract class Strings {
   String get openKeyboard;
   String keyLocked(String name);
 
-  // SLOT-01 sesi tahan putus
   String get reconnectWaiting;
   String reconnectIn(int seconds);
   String get reconnectTrying;
@@ -362,11 +361,9 @@ abstract class Strings {
   String reconnectNotificationBody(int count);
   String get reconnectDisconnectAll;
 
-  // SLOT-02 perintah saat tersambung
   String get startupCommandOptional;
   String get startupCommandHelper;
 
-  // SLOT-03 perintah tersimpan
   String get savedCommands;
   String get snippetNew;
   String get snippetEdit;
@@ -389,7 +386,6 @@ abstract class Strings {
   String snippetDelete(String name);
   String get snippetDeleteBody;
 
-  // SLOT-04 cari di terminal
   String get searchInTerminal;
   String get searchPrevious;
   String get searchNext;
@@ -397,7 +393,6 @@ abstract class Strings {
   String get searchNoMatch;
   String searchCount(int current, int total);
 
-  // SLOT-05 file di server
   String get filesTitle;
   String get filesUp;
   String get filesRefresh;
@@ -452,7 +447,6 @@ abstract class Strings {
   String filesDownloaded(String name);
   String get filesSaveFailed;
 
-  // SLOT-06 port forwarding
   String get forwardsTitle;
   String forwardsTitleCount(int n);
   String get forwardsEmptyHint;
@@ -503,7 +497,6 @@ abstract class Strings {
   String get forwardsNoActiveSession;
   String get forwardsPanelEmpty;
 
-  // SLOT-07 jump host
   String get jumpConnectThrough;
   String get jumpDirect;
   String get jumpDeletedHost;

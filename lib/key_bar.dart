@@ -13,14 +13,12 @@ class KeyBar extends StatelessWidget {
     this.session, {
     super.key,
     required this.keyboardOpen,
-    // SLOT-03 parameter
     this.onSnippets,
   });
 
   final Session session;
   final bool keyboardOpen;
 
-  // SLOT-03 panggilan
   final VoidCallback? onSnippets;
 
   void _toggleKeyboard() =>
@@ -107,7 +105,6 @@ class KeyBar extends StatelessWidget {
                 ),
               ),
               const VerticalDivider(width: 1),
-              // SLOT-03 tombol
               if (onSnippets != null)
                 _Key(
                   label: '',

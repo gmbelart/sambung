@@ -4,23 +4,19 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-// SLOT-01 import
 import 'background.dart';
 import 'context_menu.dart';
-// SLOT-05 import
 import 'files_page.dart';
+import 'forwards.dart';
 import 'host_dialog.dart';
 import 'hosts_page.dart';
 import 'jump.dart';
 import 'key_bar.dart';
 import 'local_session.dart';
-// SLOT-06 import
-import 'forwards.dart';
 import 'palette.dart';
 import 'prefs.dart';
 import 'quick_unlock.dart';
 import 'settings_dialog.dart';
-// SLOT-03 import
 import 'snippets.dart';
 import 'split_pane.dart';
 import 'strings.dart';
@@ -79,7 +75,6 @@ class _HomePageState extends State<HomePage> {
   bool _menuOpen = false;
   bool _confirmingExit = false;
 
-  // SLOT-01 layanan latar belakang
   void _syncBackground({bool again = false}) {
     final count = _allSessions
         .whereType<SshSession>()
@@ -150,7 +145,6 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    // SLOT-01 mulai, dan aplikasi kembali dibuka
     BackgroundSessions.onDisconnectAll = _disconnectAllSsh;
     _prefs.addListener(_onPrefsChanged);
     _lifecycle = AppLifecycleListener(
@@ -319,7 +313,6 @@ class _HomePageState extends State<HomePage> {
   SshSession _createSsh(Host host) {
     final s = SshSession(host, _vault, _confirmHostKey, _askSecret);
     if (s.saved) _prefs.opened(host.id);
-    // SLOT-01 sesi baru
     s.configureReconnect(
       enabled: () => _prefs.autoReconnect,
       strings: () => _prefs.language.strings,
@@ -690,7 +683,6 @@ class _HomePageState extends State<HomePage> {
             icon: Icons.edit_outlined,
             onTap: () => _editSession(single),
           ),
-        // SLOT-05 menu tab
         if (single is SshSession && single.status == SessionStatus.connected)
           ContextMenuItem(
             label: tr.filesTitle,
@@ -698,8 +690,6 @@ class _HomePageState extends State<HomePage> {
             shortcut: filesKeys,
             onTap: () => _openFiles(single),
           ),
-        //
-        // SLOT-06 menu tab
         if (tab.focusedSession case final SshSession ssh)
           ContextMenuItem(
             label: tr.forwardsTitle,
@@ -865,7 +855,6 @@ class _HomePageState extends State<HomePage> {
       host: host,
       isNew: isNew,
       groups: _groups,
-      // SLOT-07 daftar host untuk dipilih
       hosts: _vault.hosts,
     );
     if (result == null || !mounted) return;
@@ -964,7 +953,6 @@ class _HomePageState extends State<HomePage> {
 
   // Perintah dan pintasan
 
-  // SLOT-03 buka daftar perintah
   Future<void> _openSnippets([Session? target]) async {
     final keyboardWasOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     if (isTouch && !keyboardWasOpen) {
@@ -1011,7 +999,6 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  // SLOT-05 buka file server
   void _openFiles(SshSession session) {
     if (session.status != SessionStatus.connected) return;
     unawaited(
@@ -1024,7 +1011,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  // SLOT-06 buka daftar port
   void _openForwards(SshSession session) =>
       unawaited(showPortForwardsPanel(context, session));
 
@@ -1094,7 +1080,6 @@ class _HomePageState extends State<HomePage> {
                 () => unawaited(_requestCloseItem(tab, tab.focused)),
                 subtitle: '${appKeys}W',
               ),
-            // SLOT-03 palet
             Command(
               tr.savedCommands,
               Icons.playlist_play,
@@ -1111,8 +1096,6 @@ class _HomePageState extends State<HomePage> {
                   () => _runSnippet(tab.focusedSession!, s),
                   subtitle: snippetPreview(s.command),
                 ),
-            //
-            // SLOT-04 palet
             if (tab.focusedSession case final s?)
               Command(
                 tr.searchInTerminal,
@@ -1120,8 +1103,6 @@ class _HomePageState extends State<HomePage> {
                 s.search.open,
                 subtitle: '${appKeys}F',
               ),
-            //
-            // SLOT-05 palet
             if (tab.focusedSession case final SshSession s
                 when s.status == SessionStatus.connected)
               Command(
@@ -1130,8 +1111,6 @@ class _HomePageState extends State<HomePage> {
                 () => _openFiles(s),
                 subtitle: filesKeys,
               ),
-            //
-            // SLOT-06 palet
             if (tab.focusedSession case final SshSession ssh)
               Command(
                 tr.forwardsTitle,
@@ -1201,26 +1180,20 @@ class _HomePageState extends State<HomePage> {
           _active != null) {
         run = () => _splitPane(_active!, _active!.focused, Axis.vertical);
       }
-      // SLOT-03 pintasan
       if (app && k == LogicalKeyboardKey.keyS) {
         run = () => unawaited(_openSnippets(_activeSession));
       }
-      //
-      // SLOT-04 pintasan
       if ((isMac ? cmd && !shift : ctrl && shift) &&
           k == LogicalKeyboardKey.keyF &&
           _activeSession != null) {
         run = _activeSession!.search.open;
       }
-      //
-      // SLOT-05 pintasan
       if ((isMac ? cmd && !shift : ctrl && shift) &&
           k == LogicalKeyboardKey.keyO &&
           _activeSession is SshSession &&
           _activeSession!.status == SessionStatus.connected) {
         run = () => _openFiles(_activeSession! as SshSession);
       }
-      //
       // Ctrl+K milik shell, jadi hanya dipakai di daftar host.
       if (!shift && k == LogicalKeyboardKey.keyK && _active == null) {
         run = _palette;
@@ -1598,22 +1571,17 @@ class _HomePageState extends State<HomePage> {
                       : context.tr.saveHost,
                 ),
               ),
-            // SLOT-03 menu HP
             PopupMenuItem(
               value: () => unawaited(
                 _openSnippets(focused is SessionItem ? focused.session : null),
               ),
               child: Text(context.tr.savedCommands),
             ),
-            //
-            // SLOT-04 menu HP
             if (focused is SessionItem)
               PopupMenuItem(
                 value: focused.session.search.open,
                 child: Text(context.tr.searchInTerminal),
               ),
-            //
-            // SLOT-05 menu HP
             if (focused is SessionItem &&
                 focused.session is SshSession &&
                 focused.session.status == SessionStatus.connected)
@@ -1621,8 +1589,6 @@ class _HomePageState extends State<HomePage> {
                 value: () => _openFiles(focused.session as SshSession),
                 child: Text(context.tr.filesTitle),
               ),
-            //
-            // SLOT-06 menu HP
             if (focused is SessionItem && focused.session is SshSession)
               PopupMenuItem(
                 value: () => _openForwards(focused.session as SshSession),
@@ -1742,10 +1708,7 @@ class _HomePageState extends State<HomePage> {
         onClosePane: isSplit
             ? () => unawaited(_requestCloseItem(tab, item))
             : null,
-        // SLOT-03 argumen
         onSnippets: () => unawaited(_openSnippets(session)),
-        //
-        // SLOT-05 argumen
         onOpenFiles: session is SshSession ? () => _openFiles(session) : null,
       ),
       PickerItem() => _PanePicker(
@@ -1897,7 +1860,6 @@ class _HomePageState extends State<HomePage> {
                   KeyBar(
                     activeSession,
                     keyboardOpen: keyboardOpen,
-                    // SLOT-03 tombol di baris tombol HP
                     onSnippets: () => unawaited(_openSnippets(activeSession)),
                   ),
               ],

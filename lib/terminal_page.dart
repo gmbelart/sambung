@@ -14,19 +14,15 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:xterm/xterm.dart';
 
 import 'context_menu.dart';
+import 'forwards.dart';
 import 'links.dart';
 import 'prefs.dart';
-// SLOT-04 import
-import 'terminal_search.dart';
-import 'ssh_link.dart';
-// SLOT-06 import
-import 'forwards.dart';
-import 'strings.dart';
-// SLOT-02 import
-import 'startup.dart';
-import 'terminal_input.dart';
-// SLOT-01 import
 import 'reconnect.dart';
+import 'ssh_link.dart';
+import 'startup.dart';
+import 'strings.dart';
+import 'terminal_input.dart';
+import 'terminal_search.dart';
 import 'theme.dart';
 import 'vault.dart';
 
@@ -99,7 +95,6 @@ abstract class Session extends ChangeNotifier {
 
   Sticky ctrl = Sticky.off, alt = Sticky.off;
 
-  // SLOT-04 keadaan pencarian
   TerminalSearch? _search;
   TerminalSearch get search => _search ??= TerminalSearch(
     terminal: terminal,
@@ -338,7 +333,6 @@ class SshSession extends Session {
   /// bila tidak tersambung.
   SSHClient? get client => status == SessionStatus.connected ? _client : null;
 
-  // SLOT-01 keadaan sambung ulang
   ReconnectPolicy _policy = ReconnectPolicy();
   Duration _pingInterval = const Duration(seconds: 15);
   Duration _pingTimeout = const Duration(seconds: 20);
@@ -490,7 +484,6 @@ class SshSession extends Session {
   @override
   void reconnect() {
     if (_closed || status == SessionStatus.connecting) return;
-    // SLOT-01 sambung ulang manual
     final fromWaiting = status == SessionStatus.waiting;
     _cancelRetryTimer();
     _stopMonitor();
@@ -512,13 +505,11 @@ class SshSession extends Session {
 
   @override
   void release() {
-    // SLOT-01 sesi ditutup
     _clearReconnect();
     _stopMonitor();
     _client = null;
     _link?.close();
     _onStateChange?.call();
-    // SLOT-06 sesi ditutup
     unawaited(stopSessionForwards(this));
   }
 
@@ -620,7 +611,6 @@ class SshSession extends Session {
         keep: keep,
       );
       setStatus(SessionStatus.connected);
-      // SLOT-01 tersambung
       _everConnected = true;
       _clearReconnect();
       if (keep) {
@@ -640,7 +630,6 @@ class SshSession extends Session {
           if (!stale()) activeLink.close();
         },
       )..start();
-      // SLOT-06 buka port forwarding
       unawaited(
         forwards.open(
           client,
@@ -656,14 +645,12 @@ class SshSession extends Session {
               if (!stale()) terminal.write(text);
             }, onError: (_) {});
       }
-      // SLOT-02 perintah saat tersambung
       sendStartup(shell, host);
       await shell.done;
       if (stale()) return;
       _stop(link);
       // Tanpa kode keluar berarti jaringan atau server yang terputus.
       final dropped = shell.exitCode == null && shell.exitSignal == null;
-      // SLOT-01 koneksi putus
       if (dropped && _everConnected && _autoReconnect()) {
         _disconnectedAt = _now();
         _retryAttempt = 0;
@@ -680,7 +667,6 @@ class SshSession extends Session {
         return;
       }
       _stop(link);
-      // SLOT-01 gagal menyambung
       if (auto) {
         if (needsManualAuth) {
           _clearReconnect();
@@ -742,7 +728,6 @@ class SshSession extends Session {
             text.contains('timed out'))) {
       return (tr) => tr.serverSilent;
     }
-    // SLOT-07 penjelasan gagal lewat jump host
     if (e is JumpFailed) {
       final reason = _explain(e.cause, e.jump);
       return (tr) => tr.jumpFailed(e.jump.label, reason(tr));
@@ -796,10 +781,7 @@ class TerminalPane extends StatefulWidget {
     this.onSplitRight,
     this.onSplitDown,
     this.onClosePane,
-    // SLOT-03 parameter
     this.onSnippets,
-    //
-    // SLOT-05 parameter
     this.onOpenFiles,
   });
 
@@ -815,10 +797,8 @@ class TerminalPane extends StatefulWidget {
   final VoidCallback? onSplitDown;
   final VoidCallback? onClosePane;
 
-  // SLOT-03 panggilan dari menu
   final VoidCallback? onSnippets;
 
-  // SLOT-05 panggilan dari menu
   final VoidCallback? onOpenFiles;
 
   @override
@@ -1042,15 +1022,12 @@ class _TerminalPaneState extends State<TerminalPane> {
           icon: Icons.select_all,
           onTap: _s.selectAll,
         ),
-        // SLOT-04 menu klik kanan
         ContextMenuItem(
           label: tr.searchInTerminal,
           icon: Icons.search,
           shortcut: '${appKeys}F',
           onTap: _s.search.open,
         ),
-        //
-        // SLOT-03 menu klik kanan
         if (widget.onSnippets != null)
           ContextMenuItem(
             label: tr.savedCommands,
@@ -1058,8 +1035,6 @@ class _TerminalPaneState extends State<TerminalPane> {
             shortcut: '${appKeys}S',
             onTap: widget.onSnippets,
           ),
-        //
-        // SLOT-05 menu klik kanan
         if (widget.onOpenFiles != null && _s.status == SessionStatus.connected)
           ContextMenuItem(
             label: tr.filesTitle,
@@ -1261,7 +1236,6 @@ class _TerminalPaneState extends State<TerminalPane> {
                     if (_hovered case final link?)
                       _LinkHint(link, above: _hintAbove(link)),
                     _Composing(_s),
-                    // SLOT-04 kotak cari
                     TerminalSearchBar(_s.search, theme: theme),
                     if (isTouch)
                       Align(

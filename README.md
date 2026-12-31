@@ -14,6 +14,9 @@ pengguna sendiri.
 - Satu tampilan untuk desktop dan HP: daftar host dengan pencarian dan grup,
   sambung cepat lewat `user@alamat`, banyak sesi, dan baris tombol terminal di
   layar sentuh. Pintasan keyboard ada di menu Pengaturan.
+- Sesi SSH yang putus tersambung lagi sendiri, dengan perintah awal per host.
+- File server lewat SFTP, port forwarding, dan sambungan lewat jump host.
+- Perintah tersimpan di brankas, dan pencarian di keluaran terminal.
 
 Masih dalam pengembangan. Versi Android baru diuji di emulator.
 

@@ -28,13 +28,8 @@ class SettingsDialog extends StatelessWidget {
     (tr.goToSession, '${isMac ? 'Cmd' : 'Alt'}+1 ... 9'),
     (tr.copyAndPaste, '${appKeys}C / V'),
     (tr.openLink, '$linkKeys+${tr.click}'),
-    // SLOT-03 pintasan
     (tr.savedCommands, '${appKeys}S'),
-    //
-    // SLOT-04 pintasan
     (tr.searchInTerminal, '${appKeys}F'),
-    //
-    // SLOT-05 pintasan
     (tr.filesTitle, '${appKeys}O'),
     (tr.fontSize, '${isMac ? 'Cmd' : 'Ctrl'}+ +  /  -  /  0'),
   ];

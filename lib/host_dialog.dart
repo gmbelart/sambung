@@ -1,15 +1,12 @@
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/material.dart';
 
-// SLOT-06 import
 import 'forwards.dart';
-import 'strings.dart';
-// SLOT-02 import
+import 'jump.dart';
 import 'startup.dart';
+import 'strings.dart';
 import 'target.dart';
 import 'theme.dart';
-// SLOT-07 import
-import 'jump.dart';
 import 'vault.dart';
 
 /// Hasil formulir. [connect] bila pengguna ingin langsung terhubung.
@@ -21,7 +18,6 @@ class HostDialog extends StatefulWidget {
     this.host,
     this.isNew = false,
     this.groups = const [],
-    // SLOT-07 parameter
     this.hosts = const [],
   });
 
@@ -34,7 +30,6 @@ class HostDialog extends StatefulWidget {
   /// Nama grup yang sudah dipakai, sebagai saran.
   final List<String> groups;
 
-  // SLOT-07 daftar host
   final List<Host> hosts;
 
   static Future<HostResult?> show(
@@ -42,7 +37,6 @@ class HostDialog extends StatefulWidget {
     Host? host,
     bool isNew = false,
     List<String> groups = const [],
-    // SLOT-07 parameter show
     List<Host> hosts = const [],
   }) => showDialog<HostResult>(
     context: context,
@@ -51,7 +45,6 @@ class HostDialog extends StatefulWidget {
       host: host,
       isNew: isNew || host == null,
       groups: groups,
-      // SLOT-07 argumen
       hosts: hosts,
     ),
   );
@@ -74,21 +67,15 @@ class _HostDialogState extends State<HostDialog> {
   bool _showPassword = false, _showPassphrase = false;
   late String _fingerprint = widget.host?.fingerprint ?? '';
 
-  // SLOT-02 isian
   late final _startup = TextEditingController(text: widget.host?.startup);
 
-  // SLOT-06 isian
   late final _forwards = List<Forward>.of(widget.host?.forwards ?? const []);
 
-  // SLOT-07 isian
   late String _jumpId = widget.host?.jumpId ?? '';
 
   @override
   void dispose() {
-    // SLOT-02 dispose
     _startup.dispose();
-    //
-    // SLOT-06 dispose
     for (final c in [
       _label,
       _address,
@@ -140,13 +127,8 @@ class _HostDialogState extends State<HostDialog> {
     final sameServer = old?.address == address && old?.port == port;
     // Kunci yang tidak dikenal tetap ikut, mungkin milik versi lebih baru.
     final extra = {...?old?.extra};
-    // SLOT-02 simpan
     writeStartup(extra, _startup.text);
-    //
-    // SLOT-06 simpan
     writeForwardsExtra(extra, _forwards);
-    //
-    // SLOT-07 simpan
     setJumpId(extra, _jumpId);
     Navigator.pop(context, (
       connect: connect,
@@ -324,7 +306,6 @@ class _HostDialogState extends State<HostDialog> {
                 ),
             ],
           ),
-        // SLOT-02 kolom
         TextFormField(
           key: startupFieldKey,
           controller: _startup,
@@ -347,8 +328,6 @@ class _HostDialogState extends State<HostDialog> {
             alignLabelWithHint: true,
           ),
         ),
-        //
-        // SLOT-07 kolom
         if (hasJumpChoice(widget.host, widget.hosts, _jumpId))
           JumpHostField(
             host: widget.host,
@@ -356,8 +335,6 @@ class _HostDialogState extends State<HostDialog> {
             value: _jumpId,
             onChanged: (v) => setState(() => _jumpId = v),
           ),
-        //
-        // SLOT-06 kolom
         ForwardsSection(forwards: _forwards, onChanged: () => setState(() {})),
         if (_fingerprint.isNotEmpty)
           ListTile(

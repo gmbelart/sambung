@@ -601,7 +601,6 @@ class StringsEn extends Strings {
   @override
   String keyLocked(String name) => '$name, locked';
 
-  // SLOT-01 sesi tahan putus
   @override
   String get reconnectWaiting => 'Reconnecting';
   @override
@@ -632,14 +631,12 @@ class StringsEn extends Strings {
   @override
   String get reconnectDisconnectAll => 'Disconnect all';
 
-  // SLOT-02 perintah saat tersambung
   @override
   String get startupCommandOptional => 'Command on connect (optional)';
   @override
   String get startupCommandHelper =>
       'For example tmux new -A -s work so you can pick up your work from another device.';
 
-  // SLOT-03 perintah tersimpan
   @override
   String get savedCommands => 'Saved commands';
   @override
@@ -689,7 +686,6 @@ class StringsEn extends Strings {
   String get snippetDeleteBody =>
       'This command will be deleted from the vault.';
 
-  // SLOT-04 cari di terminal
   @override
   String get searchInTerminal => 'Find in terminal';
   @override
@@ -703,7 +699,6 @@ class StringsEn extends Strings {
   @override
   String searchCount(int current, int total) => '$current of $total';
 
-  // SLOT-05 file di server
   @override
   String get filesTitle => 'Server files';
   @override
@@ -820,7 +815,6 @@ class StringsEn extends Strings {
   @override
   String get filesSaveFailed => 'Could not save the file.';
 
-  // SLOT-06 port forwarding
   @override
   String get forwardsTitle => 'Ports';
   @override
@@ -938,7 +932,6 @@ class StringsEn extends Strings {
   @override
   String get forwardsPanelEmpty => 'No ports are forwarded in this session.';
 
-  // SLOT-07 jump host
   @override
   String get jumpConnectThrough => 'Connect through';
   @override
