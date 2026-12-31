@@ -155,6 +155,13 @@ class SettingsDialog extends StatelessWidget {
                     ),
                   ),
                 ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(tr.reconnectAuto),
+                  subtitle: Text(tr.reconnectAutoHint),
+                  value: prefs.autoReconnect,
+                  onChanged: (v) => prefs.autoReconnect = v,
+                ),
                 if (quick != null && quick!.supported && vault != null)
                   _QuickUnlockSwitch(quick!, vault!),
                 if (vault != null) RecoveryTile(vault!),

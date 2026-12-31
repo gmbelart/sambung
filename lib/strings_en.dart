@@ -602,6 +602,35 @@ class StringsEn extends Strings {
   String keyLocked(String name) => '$name, locked';
 
   // SLOT-01 sesi tahan putus
+  @override
+  String get reconnectWaiting => 'Reconnecting';
+  @override
+  String reconnectIn(int seconds) => seconds == 1
+      ? 'Connection lost. Reconnecting in 1 second'
+      : 'Connection lost. Reconnecting in $seconds seconds';
+  @override
+  String get reconnectTrying => 'Connection lost. Reconnecting...';
+  @override
+  String get reconnectNow => 'Connect now';
+  @override
+  String get reconnectStop => 'Stop';
+  @override
+  String reconnectAt(String time) => 'reconnected $time';
+  @override
+  String get reconnectNeedsInput =>
+      'Connection lost. Sign in again to reconnect.';
+  @override
+  String get reconnectAuto => 'Reconnect automatically';
+  @override
+  String get reconnectAutoHint =>
+      'Opens a new shell after a drop. Running programs only survive inside tmux or screen.';
+  @override
+  String get reconnectNotificationChannel => 'Active SSH sessions';
+  @override
+  String reconnectNotificationBody(int count) =>
+      count == 1 ? '1 connected session' : '$count connected sessions';
+  @override
+  String get reconnectDisconnectAll => 'Disconnect all';
 
   // SLOT-02 perintah saat tersambung
 

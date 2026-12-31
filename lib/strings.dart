@@ -349,6 +349,18 @@ abstract class Strings {
   String keyLocked(String name);
 
   // SLOT-01 sesi tahan putus
+  String get reconnectWaiting;
+  String reconnectIn(int seconds);
+  String get reconnectTrying;
+  String get reconnectNow;
+  String get reconnectStop;
+  String reconnectAt(String time);
+  String get reconnectNeedsInput;
+  String get reconnectAuto;
+  String get reconnectAutoHint;
+  String get reconnectNotificationChannel;
+  String reconnectNotificationBody(int count);
+  String get reconnectDisconnectAll;
 
   // SLOT-02 perintah saat tersambung
 

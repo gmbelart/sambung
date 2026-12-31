@@ -10,6 +10,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sambung/kunci")
             .setMethodCallHandler(DeviceKeyHandler(this))
         // SLOT-01 saluran layanan
+        val sessionChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sambung/sesi")
+        sessionChannel.setMethodCallHandler(SessionServiceHandler(this, sessionChannel))
         //
         // SLOT-05 saluran berkas
     }

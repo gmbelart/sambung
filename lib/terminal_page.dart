@@ -23,6 +23,7 @@ import 'strings.dart';
 // SLOT-02 import
 import 'terminal_input.dart';
 // SLOT-01 import
+import 'reconnect.dart';
 import 'theme.dart';
 import 'vault.dart';
 
@@ -34,7 +35,7 @@ bool get isTouch =>
 /// Komputer yang bisa membuka terminal lokal.
 bool get hasLocalShell => !isTouch;
 
-enum SessionStatus { connecting, connected, ended, failed }
+enum SessionStatus { connecting, connected, waiting, ended, failed }
 
 bool get isMac => defaultTargetPlatform == TargetPlatform.macOS;
 
@@ -132,12 +133,20 @@ abstract class Session extends ChangeNotifier {
   @protected
   void attach(
     void Function(List<int> data) send,
-    void Function(int w, int h, int pw, int ph) resize,
-  ) {
-    // Kembali ke layar utama bila sesi lama putus saat vim atau htop.
-    terminal.write('\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[0m');
-    terminal.buffer.clear();
-    terminal.buffer.setCursor(0, 0);
+    void Function(int w, int h, int pw, int ph) resize, {
+    bool keep = false,
+  }) {
+    // Kembali ke layar utama dan reset mode bila sesi lama putus saat vim/htop.
+    terminal.write(
+      '\x1b[?1049l\x1b[?1047l\x1b[?1l\x1b[?66l'
+      '\x1b[?9l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l'
+      '\x1b[?1005l\x1b[?1006l\x1b[?1015l'
+      '\x1b[?2004l\x1b[?25h\x1b[r\x1b[0m',
+    );
+    if (!keep) {
+      terminal.buffer.clear();
+      terminal.buffer.setCursor(0, 0);
+    }
     terminal.onOutput = (data) => send(utf8.encode(_modify(data)));
     terminal.onResize = resize;
     resize(terminal.viewWidth, terminal.viewHeight, 0, 0);
@@ -237,7 +246,9 @@ abstract class Session extends ChangeNotifier {
     terminal.onOutput = (text) => data += text;
     final known = terminal.keyInput(key, ctrl: ctrl, alt: alt, shift: shift);
     terminal.onOutput = send;
-    if (known) input.afterText(() => terminal.onOutput?.call(data));
+    if (known && send != null) {
+      input.afterText(() => terminal.onOutput?.call(data));
+    }
     return known;
   }
 
@@ -292,6 +303,123 @@ class SshSession extends Session {
   SSHClient? get client => status == SessionStatus.connected ? _client : null;
 
   // SLOT-01 keadaan sambung ulang
+  ReconnectPolicy _policy = ReconnectPolicy();
+  Duration _pingInterval = const Duration(seconds: 15);
+  Duration _pingTimeout = const Duration(seconds: 20);
+  Duration _resumePingTimeout = const Duration(seconds: 5);
+  bool Function() _autoReconnect = () => false;
+  Strings Function() _strings = () => Language.en.strings;
+  DateTime Function() _now = DateTime.now;
+  VoidCallback? _onStateChange;
+
+  bool _everConnected = false;
+  DateTime? _disconnectedAt;
+  DateTime? _retryAt;
+  int _retryAttempt = 0;
+  Timer? _retryTimer;
+  ConnectionMonitor? _monitor;
+
+  DateTime? get retryAt => _retryAt;
+  int get retryAttempt => _retryAttempt;
+  DateTime get currentTime => _now();
+
+  @visibleForTesting
+  bool get hasActiveTimer => _retryTimer != null || (_monitor?.active ?? false);
+
+  void configureReconnect({
+    bool Function()? enabled,
+    ReconnectPolicy? policy,
+    Duration? pingInterval,
+    Duration? pingTimeout,
+    Duration? resumePingTimeout,
+    Strings Function()? strings,
+    DateTime Function()? now,
+    VoidCallback? onStateChange,
+  }) {
+    if (enabled != null) _autoReconnect = enabled;
+    if (policy != null) _policy = policy;
+    if (pingInterval != null) _pingInterval = pingInterval;
+    if (pingTimeout != null) _pingTimeout = pingTimeout;
+    if (resumePingTimeout != null) _resumePingTimeout = resumePingTimeout;
+    if (strings != null) _strings = strings;
+    if (now != null) _now = now;
+    if (onStateChange != null) _onStateChange = onStateChange;
+  }
+
+  /// Menghentikan sambung ulang otomatis dan menampilkan bilah koneksi putus.
+  void stopReconnect() {
+    if (_closed || status != SessionStatus.waiting) return;
+    _attempt++;
+    _clearReconnect();
+    _stop(_link);
+    setStatus(SessionStatus.ended, (tr) => tr.connectionLost);
+  }
+
+  /// Dipanggil saat aplikasi kembali ke depan.
+  void onAppResumed() {
+    if (_closed) return;
+    if (status == SessionStatus.waiting && _retryAt != null) {
+      reconnect();
+    } else if (status == SessionStatus.connected) {
+      _monitor?.pingNow(limit: _resumePingTimeout);
+    }
+  }
+
+  void _cancelRetryTimer() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _retryAt = null;
+  }
+
+  void _clearReconnect() {
+    _cancelRetryTimer();
+    _disconnectedAt = null;
+    _retryAttempt = 0;
+  }
+
+  void _stopMonitor() {
+    _monitor?.stop();
+    _monitor = null;
+  }
+
+  void _scheduleReconnect() {
+    if (_closed) return;
+    final start = _disconnectedAt ??= _now();
+    final delay = _policy.next(
+      attempt: _retryAttempt,
+      elapsed: _now().difference(start),
+    );
+    if (delay == null) {
+      _clearReconnect();
+      setStatus(SessionStatus.ended, (tr) => tr.connectionLost);
+      return;
+    }
+    _cancelRetryTimer();
+    _retryAt = _now().add(delay);
+    _retryTimer = Timer(delay, _runScheduledReconnect);
+    setStatus(SessionStatus.waiting, (tr) => tr.connectionLost);
+  }
+
+  void _runScheduledReconnect() {
+    _retryTimer = null;
+    if (_closed || status != SessionStatus.waiting) return;
+    if (!_autoReconnect()) {
+      _clearReconnect();
+      setStatus(SessionStatus.ended, (tr) => tr.connectionLost);
+      return;
+    }
+    _retryAt = null;
+    _retryAttempt++;
+    host = vault.hosts.where((h) => h.id == host.id).firstOrNull ?? host;
+    notifyListeners();
+    unawaited(_connect(auto: true, keep: true));
+  }
+
+  @override
+  void setStatus(SessionStatus s, [Message? text, Message? more]) {
+    super.setStatus(s, text, more);
+    _onStateChange?.call();
+  }
 
   /// Bertambah tiap kali menyambung, supaya hasil koneksi lama diabaikan.
   int _attempt = 0;
@@ -302,7 +430,8 @@ class SshSession extends Session {
   String get id => host.id;
 
   @override
-  bool get isBusy => status == SessionStatus.connected;
+  bool get isBusy =>
+      status == SessionStatus.connected || status == SessionStatus.waiting;
 
   @override
   String label(Strings tr) => host.label;
@@ -314,6 +443,7 @@ class SshSession extends Session {
   String statusText(Strings tr) => switch (status) {
     SessionStatus.connecting => tr.connecting,
     SessionStatus.connected => tr.connected,
+    SessionStatus.waiting => tr.reconnectWaiting,
     SessionStatus.ended => tr.ended,
     SessionStatus.failed => tr.failed,
   };
@@ -325,55 +455,104 @@ class SshSession extends Session {
   void reconnect() {
     if (_closed || status == SessionStatus.connecting) return;
     // SLOT-01 sambung ulang manual
+    final fromWaiting = status == SessionStatus.waiting;
+    _cancelRetryTimer();
+    _stopMonitor();
     _link?.close();
     // Host bisa sudah diubah sejak tab dibuka.
     host = vault.hosts.where((h) => h.id == host.id).firstOrNull ?? host;
     controller.clearSelection();
+    if (fromWaiting) {
+      _retryAt = null;
+      _disconnectedAt ??= _now();
+      _retryAttempt++;
+      notifyListeners();
+      unawaited(_connect(auto: true, keep: true));
+      return;
+    }
+    _clearReconnect();
     unawaited(_connect());
   }
 
   @override
   void release() {
     // SLOT-01 sesi ditutup
+    _clearReconnect();
+    _stopMonitor();
+    _client = null;
     _link?.close();
+    _onStateChange?.call();
     // SLOT-06 sesi ditutup
   }
 
-  Future<String?> _password() async {
+  Future<String?> _password({
+    bool interactive = true,
+    VoidCallback? onNeedInput,
+  }) async {
     if (host.password.isNotEmpty) return host.password;
     if (typedPassword.isNotEmpty) return typedPassword;
+    if (!interactive) {
+      onNeedInput?.call();
+      return null;
+    }
     final answer = await askSecret(host, null);
     if (answer != null) typedPassword = answer;
     return answer;
   }
 
-  Future<List<String>?> _userInfo(SSHUserInfoRequest request) async {
+  Future<List<String>?> _userInfo(
+    SSHUserInfoRequest request, {
+    bool interactive = true,
+    VoidCallback? onNeedInput,
+  }) async {
     final answers = <String>[];
     for (final p in request.prompts) {
       final isPassword =
           !p.echo && p.promptText.toLowerCase().contains('password');
-      final answer = isPassword
-          ? await _password()
-          : await askSecret(host, p.promptText.trim(), echo: p.echo);
+      final String? answer;
+      if (isPassword) {
+        answer = await _password(
+          interactive: interactive,
+          onNeedInput: onNeedInput,
+        );
+      } else if (!interactive) {
+        onNeedInput?.call();
+        return null;
+      } else {
+        answer = await askSecret(host, p.promptText.trim(), echo: p.echo);
+      }
       if (answer == null) return null;
       answers.add(answer);
     }
     return answers;
   }
 
-  Future<void> _connect() async {
+  Future<void> _connect({bool auto = false, bool keep = false}) async {
     final attempt = ++_attempt;
     bool stale() => _closed || attempt != _attempt;
     final host = this.host;
     SshLink? link;
-    setStatus(SessionStatus.connecting);
+    var needsManualAuth = false;
+    if (!auto) setStatus(SessionStatus.connecting);
     try {
       link = _link = SshLink(
         host,
         vault,
-        confirmHostKey: confirmHostKey,
-        password: _password,
-        userInfo: _userInfo,
+        confirmHostKey: auto
+            ? (_, _, _) async {
+                needsManualAuth = true;
+                return false;
+              }
+            : confirmHostKey,
+        password: () => _password(
+          interactive: !auto,
+          onNeedInput: () => needsManualAuth = true,
+        ),
+        userInfo: (request) => _userInfo(
+          request,
+          interactive: !auto,
+          onNeedInput: () => needsManualAuth = true,
+        ),
       );
       final client = await link.open();
       if (client == null || stale()) {
@@ -395,9 +574,29 @@ class SshSession extends Session {
       attach(
         (data) => shell.write(Uint8List.fromList(data)),
         shell.resizeTerminal,
+        keep: keep,
       );
       setStatus(SessionStatus.connected);
       // SLOT-01 tersambung
+      _everConnected = true;
+      _clearReconnect();
+      if (keep) {
+        final nl = terminal.buffer.cursorX > 0 ? '\r\n' : '';
+        final time = formatReconnectTime(_now());
+        terminal.write(
+          '$nl\x1b[2m── ${_strings().reconnectAt(time)} ──\x1b[0m\r\n',
+        );
+      }
+      _stopMonitor();
+      final activeLink = link;
+      _monitor = ConnectionMonitor(
+        ping: client.ping,
+        interval: _pingInterval,
+        timeout: _pingTimeout,
+        onTimeout: () {
+          if (!stale()) activeLink.close();
+        },
+      )..start();
       // SLOT-06 buka port forwarding
       for (final stream in [shell.stdout, shell.stderr]) {
         stream
@@ -414,6 +613,12 @@ class SshSession extends Session {
       // Tanpa kode keluar berarti jaringan atau server yang terputus.
       final dropped = shell.exitCode == null && shell.exitSignal == null;
       // SLOT-01 koneksi putus
+      if (dropped && _everConnected && _autoReconnect()) {
+        _disconnectedAt = _now();
+        _retryAttempt = 0;
+        _scheduleReconnect();
+        return;
+      }
       setStatus(
         SessionStatus.ended,
         (tr) => dropped ? tr.connectionLost : tr.sessionEnded,
@@ -425,6 +630,34 @@ class SshSession extends Session {
       }
       _stop(link);
       // SLOT-01 gagal menyambung
+      if (auto) {
+        if (e is HostKeyChanged) {
+          _clearReconnect();
+          setStatus(
+            SessionStatus.failed,
+            (tr) => tr.hostKeyChanged,
+            (tr) => tr.hostKeyDetail(e.saved, e.received),
+          );
+          return;
+        }
+        if (needsManualAuth) {
+          _clearReconnect();
+          setStatus(SessionStatus.ended, (tr) => tr.reconnectNeedsInput);
+          return;
+        }
+        if (canRetry(e) && _autoReconnect()) {
+          _scheduleReconnect();
+          return;
+        }
+        _clearReconnect();
+        if (!canRetry(e)) {
+          if (e is SSHAuthFailError) typedPassword = '';
+          setStatus(SessionStatus.failed, _explain(e, host), (_) => '$e');
+          return;
+        }
+        setStatus(SessionStatus.ended, (tr) => tr.connectionLost);
+        return;
+      }
       if (e is HostKeyChanged) {
         setStatus(
           SessionStatus.failed,
@@ -471,6 +704,8 @@ class SshSession extends Session {
   }
 
   void _stop(SshLink? link) {
+    _stopMonitor();
+    _client = null;
     detach();
     link?.close();
   }
@@ -965,7 +1200,9 @@ class _TerminalPaneState extends State<TerminalPane> {
                 ),
               ),
             ),
-            if (_s.status == SessionStatus.ended)
+            if (_s.status == SessionStatus.waiting && _s is SshSession)
+              _WaitingBar(_s as SshSession)
+            else if (_s.status == SessionStatus.ended)
               _EndedBar(_s, onClose: widget.onClose),
           ],
         ),
@@ -1244,28 +1481,194 @@ class _StatusCard extends StatelessWidget {
   }
 }
 
+class _WaitingBar extends StatefulWidget {
+  const _WaitingBar(this.session);
+  final SshSession session;
+
+  @override
+  State<_WaitingBar> createState() => _WaitingBarState();
+}
+
+class _WaitingBarState extends State<_WaitingBar> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncTick();
+  }
+
+  @override
+  void didUpdateWidget(_WaitingBar old) {
+    super.didUpdateWidget(old);
+    _syncTick();
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  void _syncTick() {
+    if (widget.session.retryAt == null) {
+      _tick?.cancel();
+      _tick = null;
+    } else {
+      _tick ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = context.tr;
+    final retryAt = widget.session.retryAt;
+    final String text;
+    if (retryAt == null) {
+      text = tr.reconnectTrying;
+    } else {
+      final diff = retryAt.difference(widget.session.currentTime);
+      final seconds = ((diff.inMilliseconds + 999) ~/ 1000).clamp(1, 999);
+      text = tr.reconnectIn(seconds);
+    }
+    const minButton = Size(44, 44);
+    final stopButton = TextButton(
+      style: TextButton.styleFrom(
+        minimumSize: minButton,
+        visualDensity: VisualDensity.standard,
+      ),
+      onPressed: widget.session.stopReconnect,
+      child: Text(tr.reconnectStop),
+    );
+    final nowButton = FilledButton(
+      style: FilledButton.styleFrom(
+        minimumSize: minButton,
+        visualDensity: VisualDensity.standard,
+      ),
+      onPressed: retryAt == null ? null : widget.session.reconnect,
+      child: Text(tr.reconnectNow),
+    );
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final scale = MediaQuery.textScalerOf(context).scale(1);
+            final stacked = constraints.maxWidth < 560 || scale > 1.2;
+            if (!stacked) {
+              return Row(
+                spacing: 8,
+                children: [
+                  const Icon(Icons.sync, size: 20),
+                  Expanded(child: Text(text)),
+                  stopButton,
+                  nowButton,
+                ],
+              );
+            }
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 4,
+              children: [
+                Row(
+                  spacing: 8,
+                  children: [
+                    const Icon(Icons.sync, size: 20),
+                    Expanded(child: Text(text)),
+                  ],
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    alignment: WrapAlignment.end,
+                    children: [stopButton, nowButton],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 class _EndedBar extends StatelessWidget {
   const _EndedBar(this.session, {required this.onClose});
   final Session session;
   final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Theme.of(context).colorScheme.surfaceContainerHigh,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-      child: Row(
-        spacing: 8,
-        children: [
-          const Icon(Icons.link_off, size: 20),
-          Expanded(child: Text(session.message?.call(context.tr) ?? '')),
-          TextButton(onPressed: onClose, child: Text(context.tr.close)),
-          FilledButton(
-            onPressed: session.reconnect,
-            child: Text(session.restartText(context.tr)),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final text = session.message?.call(context.tr) ?? '';
+    const minButton = Size(44, 44);
+    final closeButton = TextButton(
+      style: TextButton.styleFrom(
+        minimumSize: minButton,
+        visualDensity: VisualDensity.standard,
       ),
-    ),
-  );
+      onPressed: onClose,
+      child: Text(context.tr.close),
+    );
+    final restartButton = FilledButton(
+      style: FilledButton.styleFrom(
+        minimumSize: minButton,
+        visualDensity: VisualDensity.standard,
+      ),
+      onPressed: session.reconnect,
+      child: Text(session.restartText(context.tr)),
+    );
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final scale = MediaQuery.textScalerOf(context).scale(1);
+            final stacked = constraints.maxWidth < 520 || scale > 1.2;
+            if (!stacked) {
+              return Row(
+                spacing: 8,
+                children: [
+                  const Icon(Icons.link_off, size: 20),
+                  Expanded(child: Text(text)),
+                  closeButton,
+                  restartButton,
+                ],
+              );
+            }
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 4,
+              children: [
+                Row(
+                  spacing: 8,
+                  children: [
+                    const Icon(Icons.link_off, size: 20),
+                    Expanded(child: Text(text)),
+                  ],
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    alignment: WrapAlignment.end,
+                    children: [closeButton, restartButton],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
 }

@@ -597,6 +597,33 @@ class StringsId extends Strings {
   String keyLocked(String name) => '$name, terkunci';
 
   // SLOT-01 sesi tahan putus
+  @override
+  String get reconnectWaiting => 'Menyambung lagi';
+  @override
+  String reconnectIn(int seconds) =>
+      'Koneksi terputus. Menyambung lagi dalam $seconds detik';
+  @override
+  String get reconnectTrying => 'Koneksi terputus. Sedang menyambung lagi...';
+  @override
+  String get reconnectNow => 'Sambungkan sekarang';
+  @override
+  String get reconnectStop => 'Berhenti';
+  @override
+  String reconnectAt(String time) => 'tersambung lagi $time';
+  @override
+  String get reconnectNeedsInput =>
+      'Koneksi terputus. Masuk lagi untuk menyambung.';
+  @override
+  String get reconnectAuto => 'Sambungkan ulang otomatis';
+  @override
+  String get reconnectAutoHint =>
+      'Membuka shell baru setelah putus. Program yang berjalan hanya selamat di dalam tmux atau screen.';
+  @override
+  String get reconnectNotificationChannel => 'Sesi SSH aktif';
+  @override
+  String reconnectNotificationBody(int count) => '$count sesi terhubung';
+  @override
+  String get reconnectDisconnectAll => 'Putuskan semua';
 
   // SLOT-02 perintah saat tersambung
 

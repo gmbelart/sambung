@@ -50,6 +50,7 @@ class LocalSession extends Session {
   String statusText(Strings tr) => switch (status) {
     SessionStatus.connecting => tr.opening,
     SessionStatus.connected => tr.running,
+    SessionStatus.waiting => tr.reconnectWaiting,
     SessionStatus.ended => tr.ended,
     SessionStatus.failed => tr.failed,
   };
