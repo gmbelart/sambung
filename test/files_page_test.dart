@@ -860,6 +860,44 @@ void main() {
     expect(find.text(tr.filesTransferCancelled), findsOneWidget);
   });
 
+  testWidgets('pemilih berkas Android memakai saluran sendiri', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const channel = MethodChannel('sambung/berkas');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const bridge = SystemFilePickerBridge();
+
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'pickFiles');
+      return [
+        {'path': '/cache/unggahan/x/isi', 'name': 'besar.iso'},
+      ];
+    });
+    final picked = await bridge.pickUploadFiles();
+    expect(picked.single.name, 'besar.iso');
+    expect(picked.single.file.path, '/cache/unggahan/x/isi');
+    expect(picked.single.isCopy, isTrue);
+
+    final tr = Language.en.strings;
+    for (final (code, text) in [
+      ('penuh', tr.filesDiskFull),
+      ('gagal', tr.filesPickFailed),
+    ]) {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => throw PlatformException(code: code),
+      );
+      await expectLater(
+        bridge.pickUploadFiles(),
+        throwsA(
+          isA<AppException>().having((e) => e.message(tr), 'pesan', text),
+        ),
+      );
+    }
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('saluran Android sambung/berkas mengirim sourcePath & fileName', (
     tester,
   ) async {

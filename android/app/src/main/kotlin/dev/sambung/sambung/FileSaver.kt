@@ -23,11 +23,16 @@ class FileSaver(private val activity: Activity) : MethodChannel.MethodCallHandle
         val result: MethodChannel.Result,
     )
 
+    private val picker = FilePicker(activity)
     private val queue = ArrayDeque<PendingSave>()
     private var current: PendingSave? = null
     private val io = Executors.newSingleThreadExecutor()
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "pickFiles") {
+            picker.pick(result)
+            return
+        }
         if (call.method != "saveFile") {
             result.notImplemented()
             return
@@ -62,7 +67,9 @@ class FileSaver(private val activity: Activity) : MethodChannel.MethodCallHandle
     }
 
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (requestCode != REQUEST_CREATE_DOCUMENT) return false
+        if (requestCode != REQUEST_CREATE_DOCUMENT) {
+            return picker.onActivityResult(requestCode, resultCode, data)
+        }
         val pending = current ?: return true
         current = null
 

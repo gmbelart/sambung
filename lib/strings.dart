@@ -446,6 +446,7 @@ abstract class Strings {
   String filesUploaded(String name);
   String filesDownloaded(String name);
   String get filesSaveFailed;
+  String get filesPickFailed;
 
   String get forwardsTitle;
   String forwardsTitleCount(int n);

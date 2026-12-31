@@ -66,23 +66,39 @@ class SystemFilePickerBridge implements FilePickerBridge {
 
   @override
   Future<List<PickedUploadFile>> pickUploadFiles() async {
+    if (usesAndroidSaver) return _pickOnAndroid();
     final files = await fs.openFiles();
-    final cache = usesAndroidSaver ? (await tempDirectory()).path : null;
     final result = <PickedUploadFile>[];
     for (final x in files) {
       final path = x.path;
       if (path.isNotEmpty && File(path).existsSync()) {
         final name = x.name.isNotEmpty ? x.name : _nameFromPath(path);
-        result.add(
-          PickedUploadFile(
-            name: name,
-            file: File(path),
-            isCopy: cache != null && path.startsWith('$cache/'),
-          ),
-        );
+        result.add(PickedUploadFile(name: name, file: File(path)));
       }
     }
     return result;
+  }
+
+  /// Di Android `file_selector` memuat seluruh isi berkas ke memori, sehingga
+  /// berkas besar menutup paksa aplikasi. Lihat `FilePicker.kt`.
+  Future<List<PickedUploadFile>> _pickOnAndroid() async {
+    try {
+      final files = await _channel.invokeListMethod<Map<Object?, Object?>>(
+        'pickFiles',
+      );
+      return [
+        for (final f in files ?? const <Map<Object?, Object?>>[])
+          PickedUploadFile(
+            name: f['name']! as String,
+            file: File(f['path']! as String),
+            isCopy: true,
+          ),
+      ];
+    } on PlatformException catch (e) {
+      throw AppException(
+        (tr) => e.code == 'penuh' ? tr.filesDiskFull : tr.filesPickFailed,
+      );
+    }
   }
 
   @override
@@ -376,6 +392,9 @@ class _FilesPageState extends State<FilesPage> {
   String _currentPath = '/';
   List<RemoteEntry> _entries = const [];
   bool _loading = true;
+
+  /// Pemilih berkas terbuka, atau Android sedang menyalin pilihannya.
+  bool _picking = false;
   bool _showHidden = false;
   bool _disconnected = false;
   bool _forceClosing = false;
@@ -841,8 +860,17 @@ class _FilesPageState extends State<FilesPage> {
   }
 
   Future<void> _upload() async {
-    if (!_canAct) return;
-    final picked = await widget.picker.pickUploadFiles();
+    if (!_canAct || _picking) return;
+    setState(() => _picking = true);
+    final List<PickedUploadFile> picked;
+    try {
+      picked = await widget.picker.pickUploadFiles();
+    } catch (e) {
+      if (mounted) _showSnack(explain(mapRemoteFileError(e), context.tr));
+      return;
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
     final unused = picked.toSet();
     try {
       await _enqueueUploads(picked, unused);
@@ -1154,11 +1182,11 @@ class _FilesPageState extends State<FilesPage> {
           tooltip: tr.filesUpload,
           constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           icon: Icon(Icons.upload_outlined, color: _canAct ? c.primary : null),
-          onPressed: _canAct ? _upload : null,
+          onPressed: _canAct && !_picking ? _upload : null,
         )
       else
         FilledButton.icon(
-          onPressed: _canAct ? _upload : null,
+          onPressed: _canAct && !_picking ? _upload : null,
           icon: const Icon(Icons.upload_outlined, size: 18),
           label: Text(tr.filesUpload),
         ),
@@ -1373,7 +1401,7 @@ class _FilesPageState extends State<FilesPage> {
           itemBuilder: (context, index) =>
               _buildEntryRow(context, visible[index], compact),
         ),
-        if (_loading)
+        if (_loading || _picking)
           const Positioned(
             top: 0,
             left: 0,

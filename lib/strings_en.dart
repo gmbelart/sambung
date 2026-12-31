@@ -814,6 +814,8 @@ class StringsEn extends Strings {
   String filesDownloaded(String name) => 'Downloaded $name';
   @override
   String get filesSaveFailed => 'Could not save the file.';
+  @override
+  String get filesPickFailed => 'Could not read the chosen file.';
 
   @override
   String get forwardsTitle => 'Ports';

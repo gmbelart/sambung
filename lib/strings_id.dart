@@ -805,6 +805,8 @@ class StringsId extends Strings {
   String filesDownloaded(String name) => '$name selesai diunduh';
   @override
   String get filesSaveFailed => 'Gagal menyimpan file.';
+  @override
+  String get filesPickFailed => 'File yang dipilih tidak bisa dibaca.';
 
   @override
   String get forwardsTitle => 'Port';
