@@ -492,6 +492,14 @@ class StringsId extends Strings {
   @override
   String get clearSelection => 'Batal pilih';
   @override
+  String get openLink => 'Buka link';
+  @override
+  String get copyLink => 'Salin link';
+  @override
+  String get click => 'klik';
+  @override
+  String linkHint(String key) => '$key+klik untuk membuka';
+  @override
   String get connectionLost => 'Koneksi terputus.';
   @override
   String get sessionEnded => 'Sesi selesai.';
@@ -560,7 +568,7 @@ class StringsId extends Strings {
   String get largerFont => 'Besarkan huruf';
   @override
   String get touchHint =>
-      'Di terminal, cubit dengan dua jari untuk mengubah ukuran huruf. Tekan lama untuk memilih teks.';
+      'Di terminal, cubit dengan dua jari untuk mengubah ukuran huruf. Tekan lama untuk memilih teks. Ketuk link untuk membukanya.';
   @override
   String get keyboardShortcuts => 'Pintasan keyboard';
   @override

@@ -10,9 +10,11 @@ import 'package:flutter/services.dart';
 // Pemetaan tombol xterm tidak diekspor.
 // ignore: implementation_imports
 import 'package:xterm/src/ui/input_map.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:xterm/xterm.dart';
 
 import 'context_menu.dart';
+import 'links.dart';
 import 'prefs.dart';
 import 'strings.dart';
 import 'terminal_input.dart';
@@ -37,6 +39,9 @@ String get appKeys => isMac ? 'Cmd+' : 'Ctrl+Shift+';
 
 /// Cmd+H menyembunyikan aplikasi di Mac, jadi daftar host tetap memakai Shift.
 String get hostKeys => isMac ? 'Cmd+Shift+H' : 'Ctrl+Shift+H';
+
+/// Klik biasa tetap untuk fokus dan memilih teks, seperti terminal lain.
+String get linkKeys => isMac ? 'Cmd' : 'Ctrl';
 
 String get splitRightKeys => isMac ? 'Cmd+D' : 'Ctrl+Shift+D';
 String get splitDownKeys => isMac ? 'Cmd+Shift+D' : 'Ctrl+Shift+E';
@@ -500,6 +505,24 @@ class _TerminalPaneState extends State<TerminalPane> {
   PointerDownEvent? _down;
   bool _menuOpen = false;
 
+  /// Letak mouse, alamat di bawahnya, dan apakah klik akan membukanya.
+  Offset? _mouse;
+  TerminalLink? _hovered;
+  bool _ready = false;
+  bool _refreshing = false;
+
+  /// Bertambah saat isi terminal berubah atau bergeser.
+  final _moved = ValueNotifier(0);
+
+  /// Alamat yang ditekan mouse, dibuka saat tombolnya dilepas.
+  (TerminalLink, Offset)? _pressed;
+
+  /// Alamat yang diketuk di layar sentuh.
+  TerminalLink? _tappedLink;
+  bool _hadSelection = false;
+
+  static const _padding = EdgeInsets.all(8);
+
   Session get _s => widget.session;
 
   @override
@@ -507,14 +530,121 @@ class _TerminalPaneState extends State<TerminalPane> {
     super.initState();
     _s.input; // Mulai mengikuti fokus sebelum terminal meminta fokus.
     _s.input.composing.addListener(_placeInput);
+    _s.terminal.addListener(_contentMoved);
+    _s.scroll.addListener(_contentMoved);
+    HardwareKeyboard.instance.addHandler(_onAnyKey);
   }
 
   @override
   void dispose() {
     if (_menuOpen) dismissFastContextMenu();
     _s.input.composing.removeListener(_placeInput);
+    _s.terminal.removeListener(_contentMoved);
+    _s.scroll.removeListener(_contentMoved);
+    HardwareKeyboard.instance.removeHandler(_onAnyKey);
+    _moved.dispose();
+    if (_ready) {
+      // Sesi bisa pindah ke panel lain, dan di sana klik harus normal lagi.
+      final session = _s;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!session.closed) session.controller.setSuspendPointerInput(false);
+      });
+    }
     super.dispose();
   }
+
+  TerminalLink? _linkAt(Offset global) {
+    final box = _s.view.currentState?.renderTerminal;
+    if (box == null || !box.hasSize) return null;
+    final local = box.globalToLocal(global);
+    final cell = box.getCellOffset(local);
+    // Sel terdekat bisa jauh dari mouse, misalnya di ruang kosong di bawah.
+    final area = box.getOffset(cell) & box.cellSize;
+    return area.contains(local) ? linkAt(_s.terminal.buffer, cell) : null;
+  }
+
+  bool get _linkKeyHeld {
+    final keys = HardwareKeyboard.instance;
+    return isMac ? keys.isMetaPressed : keys.isControlPressed;
+  }
+
+  bool _onAnyKey(KeyEvent event) {
+    _refreshLink();
+    return false;
+  }
+
+  void _contentMoved() {
+    _moved.value++;
+    _refreshLater();
+  }
+
+  /// Isi terminal bergeser di bawah mouse yang diam. Dihitung setelah frame,
+  /// saat letak barisnya sudah pasti.
+  void _refreshLater() {
+    if (_refreshing || _mouse == null) return;
+    _refreshing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshing = false;
+      _refreshLink();
+    });
+  }
+
+  void _refreshLink() {
+    if (!mounted || _s.closed) return;
+    final mouse = _mouse;
+    final link = mouse == null ? null : _linkAt(mouse);
+    final ready = link != null && _linkKeyHeld;
+    if (ready != _ready) {
+      // Program seperti vim dan tmux tidak ikut menerima klik ini.
+      _s.controller.setSuspendPointerInput(ready);
+    }
+    final same = link == null ? _hovered == null : link.sameAs(_hovered);
+    if (same && ready == _ready) return;
+    setState(() {
+      _hovered = link;
+      _ready = ready;
+    });
+  }
+
+  void _hover(Offset? position) {
+    _mouse = position;
+    _refreshLink();
+  }
+
+  void _mouseDown(PointerDownEvent e) {
+    _hover(e.position);
+    final link = _hovered;
+    _pressed = _ready && link != null && e.buttons == kPrimaryButton
+        ? (link, e.position)
+        : null;
+  }
+
+  void _mouseUp(PointerUpEvent e) {
+    final pressed = _pressed;
+    _pressed = null;
+    if (pressed == null) return;
+    final (link, position) = pressed;
+    if ((e.position - position).distance <= kTouchSlop) unawaited(_open(link));
+  }
+
+  Future<void> _open(TerminalLink link) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final tr = context.tr;
+    var ok = false;
+    try {
+      ok = await launchUrl(link.uri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
+    if (!ok) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text(tr.browserFailed('${link.uri}'))),
+      );
+    }
+  }
+
+  void _copyLink(TerminalLink link) =>
+      unawaited(Clipboard.setData(ClipboardData(text: '${link.uri}')));
+
+  void _closeLinkBar() => setState(() => _tappedLink = null);
 
   double get _distance {
     final p = _fingers.values.toList();
@@ -544,6 +674,7 @@ class _TerminalPaneState extends State<TerminalPane> {
 
   void _menu(Offset position) {
     final hasSelection = _s.controller.selection != null;
+    final link = _linkAt(position);
     final tr = context.tr;
     _menuOpen = true;
     showFastContextMenu(
@@ -551,6 +682,20 @@ class _TerminalPaneState extends State<TerminalPane> {
       position: position,
       onDismiss: () => _menuOpen = false,
       items: [
+        if (link != null) ...[
+          ContextMenuItem(
+            label: tr.openLink,
+            icon: Icons.open_in_new,
+            shortcut: '$linkKeys+${tr.click}',
+            onTap: () => unawaited(_open(link)),
+          ),
+          ContextMenuItem(
+            label: tr.copyLink,
+            icon: Icons.link,
+            onTap: () => _copyLink(link),
+          ),
+          const ContextMenuDivider(),
+        ],
         ContextMenuItem(
           label: tr.copy,
           icon: Icons.copy,
@@ -640,7 +785,9 @@ class _TerminalPaneState extends State<TerminalPane> {
     return KeyEventResult.handled;
   }
 
-  /// Ketukan singkat satu jari membuka lagi keyboard yang tadi ditutup.
+  /// Ketukan singkat satu jari membuka lagi keyboard yang tadi ditutup, atau
+  /// menawarkan alamat yang diketuk. Alamat tidak langsung dibuka, karena
+  /// ketukan yang sama dipakai untuk mulai mengetik.
   void _tapped(PointerUpEvent e) {
     final down = _down;
     _down = null;
@@ -649,7 +796,11 @@ class _TerminalPaneState extends State<TerminalPane> {
         (e.position - down.position).distance > kTouchSlop) {
       return;
     }
-    _s.input.show();
+    final link = _hadSelection ? null : _linkAt(down.position);
+    if (link != null || _tappedLink != null) {
+      setState(() => _tappedLink = link);
+    }
+    if (link == null) _s.input.show();
   }
 
   void _placeInput() {
@@ -660,11 +811,19 @@ class _TerminalPaneState extends State<TerminalPane> {
     _s.input.place(box.size, box.getTransformTo(null), view.cursorRect);
   }
 
+  /// Keterangan alamat berada di sisi yang jauh, supaya tidak menutupinya.
+  bool _hintAbove(TerminalLink link) {
+    final box = _s.view.currentState?.renderTerminal;
+    if (box == null || !box.hasSize) return false;
+    return box.getOffset(link.start).dy > box.size.height / 2;
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([_s, widget.prefs]),
     builder: (context, _) {
       final theme = terminalThemes[widget.prefs.terminalTheme]!;
+      final underlined = _hovered ?? _tappedLink;
       return Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: (_) => widget.onFocus?.call(),
@@ -678,50 +837,98 @@ class _TerminalPaneState extends State<TerminalPane> {
                   children: [
                     Listener(
                       onPointerDown: (e) {
+                        if (e.kind == PointerDeviceKind.mouse) _mouseDown(e);
                         if (e.kind != PointerDeviceKind.touch) return;
+                        // Ketukan pertama hanya membatalkan pilihan teks.
+                        _hadSelection = _s.controller.selection != null;
                         _fingers[e.pointer] = e.position;
                         _down = _fingers.length == 1 ? e : null;
                         _pinch();
                       },
+                      onPointerHover: (e) => _hover(e.position),
                       onPointerMove: (e) {
+                        if (e.kind == PointerDeviceKind.mouse) {
+                          _hover(e.position);
+                        }
                         if (!_fingers.containsKey(e.pointer)) return;
                         _fingers[e.pointer] = e.position;
                         _pinch();
                       },
                       onPointerUp: (e) {
+                        if (e.kind == PointerDeviceKind.mouse) _mouseUp(e);
                         _lift(e.pointer);
                         _tapped(e);
                       },
                       onPointerCancel: (e) => _lift(e.pointer),
-                      child: RepaintBoundary(
-                        child: TerminalView(
-                          _s.terminal,
-                          key: _s.view,
-                          controller: _s.controller,
-                          focusNode: _s.focus,
-                          autofocus: widget.autofocus,
-                          theme: theme,
-                          padding: const EdgeInsets.all(8),
-                          scrollController: _s.scroll,
-                          // Teks masuk lewat TerminalInput.
-                          hardwareKeyboardOnly: true,
-                          textStyle: TerminalStyle(
-                            fontFamily: 'monospace',
-                            fontSize: widget.prefs.fontSize,
+                      child: MouseRegion(
+                        onExit: (_) => _hover(null),
+                        child: RepaintBoundary(
+                          child: TerminalView(
+                            _s.terminal,
+                            key: _s.view,
+                            controller: _s.controller,
+                            focusNode: _s.focus,
+                            autofocus: widget.autofocus,
+                            theme: theme,
+                            padding: _padding,
+                            scrollController: _s.scroll,
+                            // Teks masuk lewat TerminalInput.
+                            hardwareKeyboardOnly: true,
+                            textStyle: TerminalStyle(
+                              fontFamily: 'monospace',
+                              fontSize: widget.prefs.fontSize,
+                            ),
+                            onSecondaryTapDown: (d, _) =>
+                                _menu(d.globalPosition),
+                            // Bawaan xterm mengambil Ctrl+A dan Ctrl+V, padahal
+                            // dipakai di shell.
+                            shortcuts: const {},
+                            onKeyEvent: _onKey,
+                            mouseCursor: _ready
+                                ? SystemMouseCursors.click
+                                : SystemMouseCursors.text,
                           ),
-                          onSecondaryTapDown: (d, _) => _menu(d.globalPosition),
-                          // Bawaan xterm mengambil Ctrl+A dan Ctrl+V, padahal
-                          // dipakai di shell.
-                          shortcuts: const {},
-                          onKeyEvent: _onKey,
                         ),
                       ),
                     ),
+                    if (underlined != null)
+                      Padding(
+                        padding: _padding,
+                        child: IgnorePointer(
+                          child: CustomPaint(
+                            painter: LinkUnderline(
+                              link: underlined,
+                              terminal: _s.terminal,
+                              view: _s.view,
+                              repaint: _moved,
+                              color: theme.foreground,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (_hovered case final link?)
+                      _LinkHint(link, above: _hintAbove(link)),
                     _Composing(_s),
                     if (isTouch)
                       Align(
                         alignment: Alignment.bottomCenter,
                         child: _SelectionBar(_s),
+                      ),
+                    if (_tappedLink case final link?)
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: _LinkBar(
+                          link,
+                          onOpen: () {
+                            _closeLinkBar();
+                            unawaited(_open(link));
+                          },
+                          onCopy: () {
+                            _closeLinkBar();
+                            _copyLink(link);
+                          },
+                          onClose: _closeLinkBar,
+                        ),
                       ),
                     // Terminal lokal siap seketika, jadi tidak perlu layar tunggu.
                     if (_s.status == SessionStatus.connecting &&
@@ -806,6 +1013,110 @@ class _SelectionBar extends StatelessWidget {
       );
     },
   );
+}
+
+/// Alamat lengkap dan cara membukanya, selama mouse menunjuk alamat itu.
+class _LinkHint extends StatelessWidget {
+  const _LinkHint(this.link, {required this.above});
+  final TerminalLink link;
+  final bool above;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return IgnorePointer(
+      child: Align(
+        alignment: above ? Alignment.topLeft : Alignment.bottomLeft,
+        child: Card(
+          elevation: 6,
+          margin: const EdgeInsets.all(8),
+          color: c.surfaceContainerHighest,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${link.uri}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: c.onSurface),
+                ),
+                Text(
+                  context.tr.linkHint(linkKeys),
+                  style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Muncul saat alamat diketuk di layar sentuh.
+class _LinkBar extends StatelessWidget {
+  const _LinkBar(
+    this.link, {
+    required this.onOpen,
+    required this.onCopy,
+    required this.onClose,
+  });
+  final TerminalLink link;
+  final VoidCallback onOpen, onCopy, onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Card(
+      elevation: 6,
+      margin: const EdgeInsets.all(12),
+      color: c.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 4, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${link.uri}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: c.onSurface),
+                  ),
+                ),
+                IconButton(
+                  tooltip: context.tr.close,
+                  icon: const Icon(Icons.close),
+                  onPressed: onClose,
+                ),
+              ],
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                FilledButton.icon(
+                  icon: const Icon(Icons.open_in_new, size: 18),
+                  label: Text(context.tr.openLink),
+                  onPressed: onOpen,
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.copy, size: 18),
+                  label: Text(context.tr.copyLink),
+                  onPressed: onCopy,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _StatusCard extends StatelessWidget {

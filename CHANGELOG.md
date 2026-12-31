@@ -3,6 +3,13 @@
 Version numbers follow `major.minor.patch`, for example 1.2.3. The newest
 version is always at the top.
 
+## Unreleased
+
+- Open web links from the terminal: hold Ctrl (Cmd on Mac) and click, or
+  right-click for Open link and Copy link. On a phone, tap the link and choose
+  Open link. Works for local and SSH sessions, also when a long address wraps
+  over several lines.
+
 ## 1.5.0
 
 - Split tabs into multiple terminal panes: side-by-side, top-and-bottom,

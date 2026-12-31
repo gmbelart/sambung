@@ -495,6 +495,14 @@ class StringsEn extends Strings {
   @override
   String get clearSelection => 'Clear selection';
   @override
+  String get openLink => 'Open link';
+  @override
+  String get copyLink => 'Copy link';
+  @override
+  String get click => 'click';
+  @override
+  String linkHint(String key) => '$key+click to open';
+  @override
   String get connectionLost => 'Connection lost.';
   @override
   String get sessionEnded => 'Session ended.';
@@ -565,7 +573,7 @@ class StringsEn extends Strings {
   String get largerFont => 'Larger text';
   @override
   String get touchHint =>
-      'In the terminal, pinch with two fingers to change the text size. Press and hold to select text.';
+      'In the terminal, pinch with two fingers to change the text size. Press and hold to select text. Tap a link to open it.';
   @override
   String get keyboardShortcuts => 'Keyboard shortcuts';
   @override

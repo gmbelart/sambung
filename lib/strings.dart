@@ -296,6 +296,10 @@ abstract class Strings {
   String get technicalDetails;
   String get selectAll;
   String get clearSelection;
+  String get openLink;
+  String get copyLink;
+  String get click;
+  String linkHint(String key);
   String get connectionLost;
   String get sessionEnded;
   String get terminalEnded;

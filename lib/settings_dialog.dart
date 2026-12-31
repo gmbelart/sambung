@@ -27,6 +27,7 @@ class SettingsDialog extends StatelessWidget {
     (tr.switchSession, 'Ctrl+Tab'),
     (tr.goToSession, '${isMac ? 'Cmd' : 'Alt'}+1 ... 9'),
     (tr.copyAndPaste, '${appKeys}C / V'),
+    (tr.openLink, '$linkKeys+${tr.click}'),
     (tr.fontSize, '${isMac ? 'Cmd' : 'Ctrl'}+ +  /  -  /  0'),
   ];
 
