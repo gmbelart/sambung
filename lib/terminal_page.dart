@@ -682,32 +682,21 @@ class SshSession extends Session {
       _stop(link);
       // SLOT-01 gagal menyambung
       if (auto) {
-        if (e is HostKeyChanged) {
-          _clearReconnect();
-          setStatus(
-            SessionStatus.failed,
-            (tr) => tr.hostKeyChanged,
-            (tr) => tr.hostKeyDetail(e.saved, e.received),
-          );
-          return;
-        }
         if (needsManualAuth) {
           _clearReconnect();
           setStatus(SessionStatus.ended, (tr) => tr.reconnectNeedsInput);
           return;
         }
-        if (canRetry(e) && _autoReconnect()) {
-          _scheduleReconnect();
+        if (canRetry(e)) {
+          if (_autoReconnect()) {
+            _scheduleReconnect();
+          } else {
+            _clearReconnect();
+            setStatus(SessionStatus.ended, (tr) => tr.connectionLost);
+          }
           return;
         }
         _clearReconnect();
-        if (!canRetry(e)) {
-          if (e is SSHAuthFailError) typedPassword = '';
-          setStatus(SessionStatus.failed, _explain(e, host), (_) => '$e');
-          return;
-        }
-        setStatus(SessionStatus.ended, (tr) => tr.connectionLost);
-        return;
       }
       if (e is HostKeyChanged) {
         setStatus(

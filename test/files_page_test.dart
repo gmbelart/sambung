@@ -1020,6 +1020,8 @@ void main() {
         // Buka lewat palet perintah -> ada 'Server files'.
         await tester.tap(find.byTooltip('${tr.searchAnything} (Ctrl+Shift+K)'));
         await settle();
+        await tester.enterText(find.byType(EditableText).last, 'server f');
+        await settle();
         expect(find.text(tr.filesTitle), findsOneWidget);
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await settle();

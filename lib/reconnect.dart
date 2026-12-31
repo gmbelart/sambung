@@ -60,6 +60,16 @@ class ReconnectPolicy {
 /// Login ditolak, sidik jari berubah atau tidak dipercaya, kunci tidak terbaca,
 /// dan kebutuhan interaksi pengguna harus langsung berhenti.
 bool canRetry(Object error) {
+  // Kegagalan di host perantara dinilai dari penyebabnya.
+  if (error is JumpFailed) return canRetry(error.cause);
+  if (error is JumpForwardFailed) {
+    final cause = error.cause;
+    // Kode 1: perantara melarang penerusan.
+    return !(cause is SSHChannelOpenError && cause.code == 1);
+  }
+  if (error is JumpMissing || error is JumpLoop || error is JumpTooDeep) {
+    return false;
+  }
   if (error is HostKeyChanged ||
       error is SSHHostkeyError ||
       error is SSHKeyDecodeError ||

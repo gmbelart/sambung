@@ -798,6 +798,8 @@ void main() {
         await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
         await tester.pump();
         await tester.pump();
+        await tester.enterText(find.byType(EditableText).last, 'cari di');
+        await tester.pump();
 
         expect(find.text('Cari di terminal'), findsOneWidget);
         await tester.tap(find.text('Cari di terminal'));

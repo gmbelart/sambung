@@ -1014,6 +1014,8 @@ void main() {
 
       // Sudah terbuka otomatis karena ada aturan.
       expect(find.text('127.0.0.1:1080'), findsOneWidget);
+      await tester.ensureVisible(find.byTooltip(tr.forwardsDeleteRule));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(tr.forwardsDeleteRule));
       await tester.pumpAndSettle();
       await tester.tap(find.text(tr.save));
@@ -1272,7 +1274,16 @@ void main() {
             );
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 300));
-            expect(find.text(tr.forwardsTitle), findsOneWidget);
+            // Daftarnya bisa lebih panjang dari layar, jadi disaring dulu.
+            await tester.enterText(
+              find.byType(TextField).last,
+              tr.forwardsTitle,
+            );
+            await tester.pump();
+            expect(
+              find.widgetWithText(ListTile, tr.forwardsTitle),
+              findsOneWidget,
+            );
             await tester.sendKeyEvent(LogicalKeyboardKey.escape);
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 300));

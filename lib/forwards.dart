@@ -334,11 +334,10 @@ class PortForwards extends ChangeNotifier {
     if (_disposed || gen != _generation) return;
 
     // Bila koneksi SSH berakhir karena sebab apa pun, semua port ikut berhenti.
-    unawaited(
-      client.done.whenComplete(() {
-        if (!_disposed && gen == _generation) unawaited(stop());
-      }),
-    );
+    // Galatnya sudah ditangani sesi, jadi di sini diabaikan.
+    client.done.whenComplete(() {
+      if (!_disposed && gen == _generation) unawaited(stop());
+    }).ignore();
 
     if (_entries.isEmpty) return;
     await Future.wait([

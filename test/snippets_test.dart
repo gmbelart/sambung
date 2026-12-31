@@ -54,6 +54,7 @@ class _FakeSession extends Session {
   String statusText(Strings tr) => switch (status) {
     SessionStatus.connecting => tr.connecting,
     SessionStatus.connected => tr.connected,
+    SessionStatus.waiting => tr.reconnectWaiting,
     SessionStatus.ended => tr.ended,
     SessionStatus.failed => tr.failed,
   };

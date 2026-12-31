@@ -230,6 +230,14 @@ void main() {
         expect(s.terminal.bracketedPasteMode, isTrue);
         expect(s.terminal.cursorVisibleMode, isFalse);
 
+        // Shell baru boleh menyalakan bracketed paste lagi, jadi mode dicatat
+        // tepat saat tersambung.
+        bool? paste;
+        s.addListener(() {
+          if (s.status == SessionStatus.connected) {
+            paste ??= s.terminal.bracketedPasteMode;
+          }
+        });
         await server.dropConnections();
         await until(() => s.status == SessionStatus.waiting);
         expect(s.isBusy, isTrue);
@@ -238,7 +246,7 @@ void main() {
         await until(() => s.status == SessionStatus.connected);
         expect(s.client, isNotNull);
         expect(s.terminal.isUsingAltBuffer, isFalse);
-        expect(s.terminal.bracketedPasteMode, isFalse);
+        expect(paste, isFalse);
         expect(s.terminal.cursorVisibleMode, isTrue);
         expect(s.terminal.mouseMode, MouseMode.none);
 
