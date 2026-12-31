@@ -17,6 +17,7 @@ import 'context_menu.dart';
 import 'links.dart';
 import 'prefs.dart';
 // SLOT-04 import
+import 'terminal_search.dart';
 import 'ssh_link.dart';
 // SLOT-06 import
 import 'forwards.dart';
@@ -99,6 +100,15 @@ abstract class Session extends ChangeNotifier {
   Sticky ctrl = Sticky.off, alt = Sticky.off;
 
   // SLOT-04 keadaan pencarian
+  TerminalSearch? _search;
+  TerminalSearch get search => _search ??= TerminalSearch(
+    terminal: terminal,
+    controller: controller,
+    scroll: scroll,
+    view: view,
+    terminalFocus: focus,
+  );
+  bool get hasSearchFocus => _search?.focus.hasFocus ?? false;
 
   bool _closed = false;
   bool get closed => _closed;
@@ -168,6 +178,7 @@ abstract class Session extends ChangeNotifier {
     release();
     // Terminal masih terpasang sampai frame berikutnya.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _search?.dispose();
       input.dispose();
       focus.dispose();
       scroll.dispose();
@@ -1024,6 +1035,12 @@ class _TerminalPaneState extends State<TerminalPane> {
           onTap: _s.selectAll,
         ),
         // SLOT-04 menu klik kanan
+        ContextMenuItem(
+          label: tr.searchInTerminal,
+          icon: Icons.search,
+          shortcut: '${appKeys}F',
+          onTap: _s.search.open,
+        ),
         //
         // SLOT-03 menu klik kanan
         //
@@ -1223,6 +1240,7 @@ class _TerminalPaneState extends State<TerminalPane> {
                       _LinkHint(link, above: _hintAbove(link)),
                     _Composing(_s),
                     // SLOT-04 kotak cari
+                    TerminalSearchBar(_s.search, theme: theme),
                     if (isTouch)
                       Align(
                         alignment: Alignment.bottomCenter,

@@ -635,6 +635,18 @@ class StringsId extends Strings {
   // SLOT-03 perintah tersimpan
 
   // SLOT-04 cari di terminal
+  @override
+  String get searchInTerminal => 'Cari di terminal';
+  @override
+  String get searchPrevious => 'Hasil sebelumnya';
+  @override
+  String get searchNext => 'Hasil berikutnya';
+  @override
+  String get searchMatchCase => 'Bedakan huruf besar kecil';
+  @override
+  String get searchNoMatch => 'Tidak ditemukan';
+  @override
+  String searchCount(int current, int total) => '$current dari $total';
 
   // SLOT-05 file di server
 

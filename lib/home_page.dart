@@ -301,6 +301,7 @@ class _HomePageState extends State<HomePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _active != tab || tab?.focused != target) return;
       if (target != null) {
+        if (target is SessionItem && target.session.hasSearchFocus) return;
         target.focus.requestFocus();
       } else if (isTouch) {
         FocusManager.instance.primaryFocus?.unfocus();
@@ -370,6 +371,7 @@ class _HomePageState extends State<HomePage> {
 
   void _focusPane(WorkspaceTab tab, PaneItem item) {
     if (_active == tab && tab.focused == item) {
+      if (item is SessionItem && item.session.hasSearchFocus) return;
       if (!item.focus.hasFocus) item.focus.requestFocus();
       return;
     }
@@ -1029,6 +1031,13 @@ class _HomePageState extends State<HomePage> {
             // SLOT-03 palet
             //
             // SLOT-04 palet
+            if (tab.focusedSession case final s?)
+              Command(
+                tr.searchInTerminal,
+                Icons.search,
+                s.search.open,
+                subtitle: '${appKeys}F',
+              ),
             //
             // SLOT-05 palet
             //
@@ -1105,6 +1114,11 @@ class _HomePageState extends State<HomePage> {
       // SLOT-03 pintasan
       //
       // SLOT-04 pintasan
+      if ((isMac ? cmd && !shift : ctrl && shift) &&
+          k == LogicalKeyboardKey.keyF &&
+          _activeSession != null) {
+        run = _activeSession!.search.open;
+      }
       //
       // SLOT-05 pintasan
       //
@@ -1488,6 +1502,11 @@ class _HomePageState extends State<HomePage> {
             // SLOT-03 menu HP
             //
             // SLOT-04 menu HP
+            if (focused is SessionItem)
+              PopupMenuItem(
+                value: focused.session.search.open,
+                child: Text(context.tr.searchInTerminal),
+              ),
             //
             // SLOT-05 menu HP
             //
