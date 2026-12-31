@@ -29,6 +29,7 @@ class SettingsDialog extends StatelessWidget {
     (tr.copyAndPaste, '${appKeys}C / V'),
     (tr.openLink, '$linkKeys+${tr.click}'),
     // SLOT-03 pintasan
+    (tr.savedCommands, '${appKeys}S'),
     //
     // SLOT-04 pintasan
     //

@@ -353,6 +353,27 @@ abstract class Strings {
   // SLOT-02 perintah saat tersambung
 
   // SLOT-03 perintah tersimpan
+  String get savedCommands;
+  String get snippetNew;
+  String get snippetEdit;
+  String get snippetSearch;
+  String get snippetRun;
+  String get snippetTypeOnly;
+  String get snippetName;
+  String get snippetNameHint;
+  String get snippetCommand;
+  String get snippetCommandHint;
+  String get snippetRunImmediately;
+  String get snippetRunImmediatelyHint;
+  String get snippetLocked;
+  String get snippetLockedHint;
+  String get snippetEmpty;
+  String get snippetEmptyHint;
+  String get snippetAddFirst;
+  String get snippetNotConnected;
+  String get snippetNoSession;
+  String snippetDelete(String name);
+  String get snippetDeleteBody;
 
   // SLOT-04 cari di terminal
 

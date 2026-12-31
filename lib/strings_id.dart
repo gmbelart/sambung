@@ -601,6 +601,53 @@ class StringsId extends Strings {
   // SLOT-02 perintah saat tersambung
 
   // SLOT-03 perintah tersimpan
+  @override
+  String get savedCommands => 'Perintah tersimpan';
+  @override
+  String get snippetNew => 'Perintah baru';
+  @override
+  String get snippetEdit => 'Ubah perintah';
+  @override
+  String get snippetSearch => 'Cari perintah tersimpan';
+  @override
+  String get snippetRun => 'Jalankan';
+  @override
+  String get snippetTypeOnly => 'Ketik saja';
+  @override
+  String get snippetName => 'Nama';
+  @override
+  String get snippetNameHint => 'Contoh: Cek ruang disk';
+  @override
+  String get snippetCommand => 'Perintah';
+  @override
+  String get snippetCommandHint => 'Contoh: df -h';
+  @override
+  String get snippetRunImmediately => 'Langsung jalankan';
+  @override
+  String get snippetRunImmediatelyHint =>
+      'Bila mati, ketukan hanya mengetikkannya supaya bisa dilengkapi dulu.';
+  @override
+  String get snippetLocked => 'Brankas terkunci';
+  @override
+  String get snippetLockedHint =>
+      'Buka brankas untuk melihat dan menjalankan perintah tersimpan.';
+  @override
+  String get snippetEmpty => 'Belum ada perintah tersimpan';
+  @override
+  String get snippetEmptyHint =>
+      'Simpan perintah sekali, lalu jalankan dengan satu ketukan di semua perangkat.';
+  @override
+  String get snippetAddFirst => 'Buat perintah pertama';
+  @override
+  String get snippetNotConnected =>
+      'Sesi belum tersambung. Kamu tetap bisa mengubah daftar.';
+  @override
+  String get snippetNoSession =>
+      'Buka sesi terminal untuk menjalankan perintah. Kamu tetap bisa mengubah daftar.';
+  @override
+  String snippetDelete(String name) => 'Hapus $name?';
+  @override
+  String get snippetDeleteBody => 'Perintah ini akan dihapus dari brankas.';
 
   // SLOT-04 cari di terminal
 

@@ -14,12 +14,14 @@ class KeyBar extends StatelessWidget {
     super.key,
     required this.keyboardOpen,
     // SLOT-03 parameter
+    this.onSnippets,
   });
 
   final Session session;
   final bool keyboardOpen;
 
   // SLOT-03 panggilan
+  final VoidCallback? onSnippets;
 
   void _toggleKeyboard() =>
       keyboardOpen ? session.input.hide() : session.input.show();
@@ -106,6 +108,13 @@ class KeyBar extends StatelessWidget {
               ),
               const VerticalDivider(width: 1),
               // SLOT-03 tombol
+              if (onSnippets != null)
+                _Key(
+                  label: '',
+                  name: context.tr.savedCommands,
+                  icon: Icons.playlist_play,
+                  onTap: onSnippets!,
+                ),
               _Key(
                 label: '',
                 name: context.tr.paste,
