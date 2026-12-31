@@ -4,15 +4,19 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+// SLOT-01 import
 import 'context_menu.dart';
+// SLOT-05 import
 import 'host_dialog.dart';
 import 'hosts_page.dart';
 import 'key_bar.dart';
 import 'local_session.dart';
+// SLOT-06 import
 import 'palette.dart';
 import 'prefs.dart';
 import 'quick_unlock.dart';
 import 'settings_dialog.dart';
+// SLOT-03 import
 import 'split_pane.dart';
 import 'strings.dart';
 import 'sync.dart';
@@ -70,6 +74,8 @@ class _HomePageState extends State<HomePage> {
   bool _menuOpen = false;
   bool _confirmingExit = false;
 
+  // SLOT-01 layanan latar belakang
+
   bool get _locked => widget.sync == null;
   List<Session> get _allSessions => [for (final t in _tabs) ...t.sessions];
   Session? get _activeSession => _active?.focusedSession;
@@ -86,6 +92,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    // SLOT-01 mulai, dan aplikasi kembali dibuka
     _lifecycle = AppLifecycleListener(onExitRequested: _onExitRequested);
     if (widget.startLocal) _openLocal();
   }
@@ -240,6 +247,7 @@ class _HomePageState extends State<HomePage> {
   SshSession _createSsh(Host host) {
     final s = SshSession(host, _vault, _confirmHostKey, _askSecret);
     if (s.saved) _prefs.opened(host.id);
+    // SLOT-01 sesi baru
     return s;
   }
 
@@ -604,6 +612,9 @@ class _HomePageState extends State<HomePage> {
             icon: Icons.edit_outlined,
             onTap: () => _editSession(single),
           ),
+        // SLOT-05 menu tab
+        //
+        // SLOT-06 menu tab
         const ContextMenuDivider(),
         ContextMenuItem(
           label: tr.close,
@@ -761,6 +772,7 @@ class _HomePageState extends State<HomePage> {
       host: host,
       isNew: isNew,
       groups: _groups,
+      // SLOT-07 daftar host untuk dipilih
     );
     if (result == null || !mounted) return;
     if (!await _persist(() => _vault.put(result.host)) || !mounted) return;
@@ -792,6 +804,7 @@ class _HomePageState extends State<HomePage> {
         port: s.host.port,
         password: s.typedPassword,
         fingerprint: s.host.fingerprint,
+        extra: s.host.extra,
       ),
       isNew: true,
       from: s,
@@ -819,6 +832,7 @@ class _HomePageState extends State<HomePage> {
             passphrase: h.passphrase,
             fingerprint: h.fingerprint,
             group: h.group,
+            extra: h.extra,
           ),
           isNew: true,
         );
@@ -850,6 +864,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   // Perintah dan pintasan
+
+  // SLOT-03 buka daftar perintah
+
+  // SLOT-05 buka file server
+
+  // SLOT-06 buka daftar port
 
   void _settings() => showDialog<void>(
     context: context,
@@ -917,6 +937,13 @@ class _HomePageState extends State<HomePage> {
                 () => unawaited(_requestCloseItem(tab, tab.focused)),
                 subtitle: '${appKeys}W',
               ),
+            // SLOT-03 palet
+            //
+            // SLOT-04 palet
+            //
+            // SLOT-05 palet
+            //
+            // SLOT-06 palet
           ],
           if (hasLocalShell)
             Command(tr.newLocalTerminal, Icons.terminal, _openLocal),
@@ -979,6 +1006,12 @@ class _HomePageState extends State<HomePage> {
           _active != null) {
         run = () => _splitPane(_active!, _active!.focused, Axis.vertical);
       }
+      // SLOT-03 pintasan
+      //
+      // SLOT-04 pintasan
+      //
+      // SLOT-05 pintasan
+      //
       // Ctrl+K milik shell, jadi hanya dipakai di daftar host.
       if (!shift && k == LogicalKeyboardKey.keyK && _active == null) {
         run = _palette;
@@ -1353,6 +1386,13 @@ class _HomePageState extends State<HomePage> {
                       : context.tr.saveHost,
                 ),
               ),
+            // SLOT-03 menu HP
+            //
+            // SLOT-04 menu HP
+            //
+            // SLOT-05 menu HP
+            //
+            // SLOT-06 menu HP
             PopupMenuItem(value: _settings, child: Text(context.tr.settings)),
             if (tab.isSplit)
               PopupMenuItem(
@@ -1467,6 +1507,9 @@ class _HomePageState extends State<HomePage> {
         onClosePane: isSplit
             ? () => unawaited(_requestCloseItem(tab, item))
             : null,
+        // SLOT-03 argumen
+        //
+        // SLOT-05 argumen
       ),
       PickerItem() => _PanePicker(
         key: item.key,
@@ -1614,7 +1657,11 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
                 if (isTouch && activeSession != null)
-                  KeyBar(activeSession, keyboardOpen: keyboardOpen),
+                  KeyBar(
+                    activeSession,
+                    keyboardOpen: keyboardOpen,
+                    // SLOT-03 tombol di baris tombol HP
+                  ),
               ],
             ),
           ),

@@ -9,5 +9,8 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sambung/kunci")
             .setMethodCallHandler(DeviceKeyHandler(this))
+        // SLOT-01 saluran layanan
+        //
+        // SLOT-05 saluran berkas
     }
 }

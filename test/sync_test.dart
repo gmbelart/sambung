@@ -126,14 +126,19 @@ void main() {
   });
 
   File file(String name) => File('${dir.path}/$name.json');
-  Host host(String id, {String label = 'Server', String password = 'x'}) =>
-      Host(
-        id: id,
-        label: label,
-        address: '10.0.0.5',
-        username: 'root',
-        password: password,
-      );
+  Host host(
+    String id, {
+    String label = 'Server',
+    String password = 'x',
+    Map<String, dynamic> extra = const {},
+  }) => Host(
+    id: id,
+    label: label,
+    address: '10.0.0.5',
+    username: 'root',
+    password: password,
+    extra: extra,
+  );
   SyncConfig config({DateTime? expiresAt}) => SyncConfig(
     repo: 'ani/sambung-vault',
     accessToken: server.access,
@@ -400,6 +405,72 @@ void main() {
       );
     },
   );
+
+  test('versi lama tidak menghapus setelan tambahan dan perintah', () async {
+    final (a, sa) = await first();
+    await a.put(host('b', extra: {'startup': 'tmux', 'nanti': 1}));
+    await a.putSnippet(Snippet(id: 's', name: 'Log', command: 'tail -f x'));
+    await sa.sync();
+
+    Future<void> fromOld(old.Host edited) async {
+      final opened = await old.OpenedVault.withPassword(
+        server.content!,
+        'master',
+      );
+      final o = await old.Vault.install(file('o'), opened, config());
+      await o.put(edited);
+      server
+        ..content = await o.export()
+        .._version += 1;
+      expect(server.content, isNot(contains('snippets')));
+    }
+
+    Host b() => a.hosts.firstWhere((h) => h.id == 'b');
+
+    // Host lain yang diubah: 'b' terunggah ulang tanpa setelannya.
+    await fromOld(old.Host(id: 'c', label: 'C', address: 'x', username: 'u'));
+    await sa.sync();
+    expect(b().extra, {'startup': 'tmux', 'nanti': 1});
+    // Host itu sendiri yang diubah.
+    await fromOld(
+      old.Host(id: 'b', label: 'Baru', address: 'x', username: 'u'),
+    );
+    await sa.sync();
+    expect(b().label, 'Baru');
+    expect(b().extra, {'startup': 'tmux', 'nanti': 1});
+    expect(a.snippets.single.command, 'tail -f x');
+
+    final again = await OpenedVault.withPassword(server.content!, 'master');
+    expect(again.hosts['b']!.extra, {'startup': 'tmux', 'nanti': 1});
+    expect(again.snippets, hasLength(1));
+    final writes = server.writes;
+    await sa.sync();
+    expect(server.writes, writes, reason: 'sudah sama, tidak mengunggah lagi');
+
+    // Dikosongkan oleh versi baru tetap kosong.
+    await a.put(b().withExtra({}));
+    await sa.sync();
+    await fromOld(old.Host(id: 'd', label: 'D', address: 'x', username: 'u'));
+    await sa.sync();
+    expect(b().extra, isEmpty);
+  });
+
+  test('perintah tersimpan digabung dan dihapus antar perangkat', () async {
+    final (a, sa) = await first();
+    await a.putSnippet(Snippet(id: 's', name: 'Log', command: 'rahasia-x'));
+    await sa.sync();
+    expect(server.content, isNot(contains('rahasia-x')));
+    final b = await Vault.install(
+      file('b'),
+      await OpenedVault.withPassword(server.content!, 'master'),
+      config(),
+    );
+    expect(b.snippets.single.command, 'rahasia-x');
+    await b.removeSnippet('s');
+    expect(await a.merge((await a.openRemote(await b.export()))!), isFalse);
+    expect(a.snippets, isEmpty);
+    expect((await Vault.unlock(file('a'), 'master')).snippets, isEmpty);
+  });
 
   test(
     'brankas dari versi lama bisa dibuka lalu diberi recovery key',

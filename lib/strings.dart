@@ -347,4 +347,18 @@ abstract class Strings {
   String get closeKeyboard;
   String get openKeyboard;
   String keyLocked(String name);
+
+  // SLOT-01 sesi tahan putus
+
+  // SLOT-02 perintah saat tersambung
+
+  // SLOT-03 perintah tersimpan
+
+  // SLOT-04 cari di terminal
+
+  // SLOT-05 file di server
+
+  // SLOT-06 port forwarding
+
+  // SLOT-07 jump host
 }

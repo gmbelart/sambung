@@ -16,8 +16,13 @@ import 'package:xterm/xterm.dart';
 import 'context_menu.dart';
 import 'links.dart';
 import 'prefs.dart';
+// SLOT-04 import
+import 'ssh_link.dart';
+// SLOT-06 import
 import 'strings.dart';
+// SLOT-02 import
 import 'terminal_input.dart';
+// SLOT-01 import
 import 'theme.dart';
 import 'vault.dart';
 
@@ -89,6 +94,8 @@ abstract class Session extends ChangeNotifier {
   Message? message, detail;
 
   Sticky ctrl = Sticky.off, alt = Sticky.off;
+
+  // SLOT-04 keadaan pencarian
 
   bool _closed = false;
   bool get closed => _closed;
@@ -277,7 +284,14 @@ class SshSession extends Session {
   /// lagi. Hanya di memori.
   String typedPassword = '';
 
+  SshLink? _link;
   SSHClient? _client;
+
+  /// Koneksi yang sedang hidup, untuk fitur yang menumpang di sesi ini. Null
+  /// bila tidak tersambung.
+  SSHClient? get client => status == SessionStatus.connected ? _client : null;
+
+  // SLOT-01 keadaan sambung ulang
 
   /// Bertambah tiap kali menyambung, supaya hasil koneksi lama diabaikan.
   int _attempt = 0;
@@ -310,7 +324,8 @@ class SshSession extends Session {
   @override
   void reconnect() {
     if (_closed || status == SessionStatus.connecting) return;
-    _client?.close();
+    // SLOT-01 sambung ulang manual
+    _link?.close();
     // Host bisa sudah diubah sejak tab dibuka.
     host = vault.hosts.where((h) => h.id == host.id).firstOrNull ?? host;
     controller.clearSelection();
@@ -318,7 +333,11 @@ class SshSession extends Session {
   }
 
   @override
-  void release() => _client?.close();
+  void release() {
+    // SLOT-01 sesi ditutup
+    _link?.close();
+    // SLOT-06 sesi ditutup
+  }
 
   Future<String?> _password() async {
     if (host.password.isNotEmpty) return host.password;
@@ -346,48 +365,21 @@ class SshSession extends Session {
     final attempt = ++_attempt;
     bool stale() => _closed || attempt != _attempt;
     final host = this.host;
-    Message? rejected;
-    SSHClient? client;
+    SshLink? link;
     setStatus(SessionStatus.connecting);
     try {
-      final identities = host.privateKey.isEmpty
-          ? null
-          : SSHKeyPair.fromPem(
-              host.privateKey,
-              host.passphrase.isEmpty ? null : host.passphrase,
-            );
-      final socket = await SSHSocket.connect(
-        host.address,
-        host.port,
-        timeout: const Duration(seconds: 15),
+      link = _link = SshLink(
+        host,
+        vault,
+        confirmHostKey: confirmHostKey,
+        password: _password,
+        userInfo: _userInfo,
       );
-      if (stale()) {
-        socket.destroy();
+      final client = await link.open();
+      if (client == null || stale()) {
+        link.close();
         return;
       }
-      client = _client = SSHClient(
-        socket,
-        username: host.username,
-        identities: identities,
-        onVerifyHostKey: (type, bytes) async {
-          final print = utf8.decode(bytes);
-          if (host.fingerprint == print) return true;
-          if (host.fingerprint.isNotEmpty) {
-            final saved = host.fingerprint;
-            rejected = (tr) => tr.hostKeyDetail(saved, print);
-            return false;
-          }
-          if (!await confirmHostKey(host, type, print)) return false;
-          host.fingerprint = print;
-          await vault.trust(host, print);
-          return true;
-        },
-        // Dengan private key, password hanya dipakai bila memang disimpan.
-        onPasswordRequest: host.password.isEmpty && identities != null
-            ? null
-            : _password,
-        onUserInfoRequest: _userInfo,
-      );
       final shell = await client.shell(
         pty: SSHPtyConfig(
           type: 'xterm-256color',
@@ -396,14 +388,17 @@ class SshSession extends Session {
         ),
       );
       if (stale()) {
-        client.close();
+        link.close();
         return;
       }
+      _client = client;
       attach(
         (data) => shell.write(Uint8List.fromList(data)),
         shell.resizeTerminal,
       );
       setStatus(SessionStatus.connected);
+      // SLOT-01 tersambung
+      // SLOT-06 buka port forwarding
       for (final stream in [shell.stdout, shell.stderr]) {
         stream
             .cast<List<int>>()
@@ -412,25 +407,32 @@ class SshSession extends Session {
               if (!stale()) terminal.write(text);
             }, onError: (_) {});
       }
+      // SLOT-02 perintah saat tersambung
       await shell.done;
       if (stale()) return;
-      _stop(client);
+      _stop(link);
       // Tanpa kode keluar berarti jaringan atau server yang terputus.
       final dropped = shell.exitCode == null && shell.exitSignal == null;
+      // SLOT-01 koneksi putus
       setStatus(
         SessionStatus.ended,
         (tr) => dropped ? tr.connectionLost : tr.sessionEnded,
       );
     } catch (e) {
       if (stale()) {
-        client?.close();
+        link?.close();
         return;
       }
-      _stop(client);
-      if (rejected != null) {
-        setStatus(SessionStatus.failed, (tr) => tr.hostKeyChanged, rejected);
+      _stop(link);
+      // SLOT-01 gagal menyambung
+      if (e is HostKeyChanged) {
+        setStatus(
+          SessionStatus.failed,
+          (tr) => tr.hostKeyChanged,
+          (tr) => tr.hostKeyDetail(e.saved, e.received),
+        );
       } else {
-        if (e is SSHAuthError) typedPassword = '';
+        if (e is SSHAuthFailError) typedPassword = '';
         setStatus(SessionStatus.failed, _explain(e, host), (_) => '$e');
       }
     }
@@ -438,6 +440,12 @@ class SshSession extends Session {
 
   static Message _explain(Object e, Host host) {
     final text = '$e'.toLowerCase();
+    // Putus di tengah login bukan berarti loginnya ditolak.
+    if (e is SSHAuthAbortError) {
+      return e.reason is SSHHostkeyError
+          ? (tr) => tr.notTrusted
+          : (tr) => tr.connectionCut;
+    }
     if (e is SSHAuthError) {
       return (tr) => tr.loginRejected;
     }
@@ -448,6 +456,7 @@ class SshSession extends Session {
     if (e is TimeoutException || text.contains('timed out')) {
       return (tr) => tr.serverSilent;
     }
+    // SLOT-07 penjelasan gagal lewat jump host
     if (text.contains('refused')) {
       return (tr) => tr.connectionRefused(host.port);
     }
@@ -461,9 +470,9 @@ class SshSession extends Session {
     return (tr) => tr.connectionCut;
   }
 
-  void _stop(SSHClient? client) {
+  void _stop(SshLink? link) {
     detach();
-    client?.close();
+    link?.close();
   }
 }
 
@@ -480,6 +489,9 @@ class TerminalPane extends StatefulWidget {
     this.onSplitRight,
     this.onSplitDown,
     this.onClosePane,
+    // SLOT-03 parameter
+    //
+    // SLOT-05 parameter
   });
 
   final Session session;
@@ -493,6 +505,10 @@ class TerminalPane extends StatefulWidget {
   final VoidCallback? onSplitRight;
   final VoidCallback? onSplitDown;
   final VoidCallback? onClosePane;
+
+  // SLOT-03 panggilan dari menu
+
+  // SLOT-05 panggilan dari menu
 
   @override
   State<TerminalPane> createState() => _TerminalPaneState();
@@ -715,6 +731,11 @@ class _TerminalPaneState extends State<TerminalPane> {
           icon: Icons.select_all,
           onTap: _s.selectAll,
         ),
+        // SLOT-04 menu klik kanan
+        //
+        // SLOT-03 menu klik kanan
+        //
+        // SLOT-05 menu klik kanan
         if (widget.onSplitRight != null || widget.onSplitDown != null) ...[
           const ContextMenuDivider(),
           if (widget.onSplitRight != null)
@@ -909,6 +930,7 @@ class _TerminalPaneState extends State<TerminalPane> {
                     if (_hovered case final link?)
                       _LinkHint(link, above: _hintAbove(link)),
                     _Composing(_s),
+                    // SLOT-04 kotak cari
                     if (isTouch)
                       Align(
                         alignment: Alignment.bottomCenter,

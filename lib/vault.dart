@@ -23,6 +23,7 @@ class Host {
     this.passphrase = '',
     this.fingerprint = '',
     this.group = '',
+    this.extra = const {},
     DateTime? updatedAt,
     this.deleted = false,
   }) : updatedAt = updatedAt ?? DateTime.now().toUtc();
@@ -39,7 +40,14 @@ class Host {
   DateTime updatedAt;
   final bool deleted;
 
-  Map<String, Object> toJson() => {
+  /// Setelan tambahan per fitur. Null berarti ditulis versi sebelum 1.6, yang
+  /// membuang bagian ini, jadi bukan tanda bahwa setelannya dihapus.
+  final Map<String, dynamic>? extra;
+
+  Host withExtra(Map<String, dynamic>? extra) =>
+      Host.fromJson({...toJson(), 'extra': extra});
+
+  Map<String, Object?> toJson() => {
     'id': id,
     'label': label,
     'address': address,
@@ -50,6 +58,7 @@ class Host {
     'passphrase': passphrase,
     'fingerprint': fingerprint,
     'group': group,
+    'extra': ?extra,
     'updatedAt': updatedAt.toIso8601String(),
     'deleted': deleted,
   };
@@ -66,6 +75,44 @@ class Host {
     fingerprint: j['fingerprint'],
     // Brankas lama belum punya grup.
     group: j['group'] ?? '',
+    extra: j['extra'],
+    updatedAt: DateTime.parse(j['updatedAt']),
+    deleted: j['deleted'],
+  );
+}
+
+/// Perintah yang disimpan untuk dipakai berulang.
+class Snippet {
+  Snippet({
+    required this.id,
+    required this.name,
+    required this.command,
+    this.run = true,
+    DateTime? updatedAt,
+    this.deleted = false,
+  }) : updatedAt = updatedAt ?? DateTime.now().toUtc();
+
+  final String id, name, command;
+
+  /// Langsung dijalankan, bukan hanya diketikkan.
+  final bool run;
+  DateTime updatedAt;
+  final bool deleted;
+
+  Map<String, Object> toJson() => {
+    'id': id,
+    'name': name,
+    'command': command,
+    'run': run,
+    'updatedAt': updatedAt.toIso8601String(),
+    'deleted': deleted,
+  };
+
+  factory Snippet.fromJson(Map<String, dynamic> j) => Snippet(
+    id: j['id'],
+    name: j['name'],
+    command: j['command'],
+    run: j['run'],
     updatedAt: DateTime.parse(j['updatedAt']),
     deleted: j['deleted'],
   );
@@ -205,11 +252,12 @@ Future<List<int>> _open(Map<String, dynamic> m, List<int> key) => _aes.decrypt(
 
 /// Isi brankas yang sudah didekripsi, dari file lokal atau dari GitHub.
 class OpenedVault {
-  OpenedVault._(this._dataKey, this._keys, this.hosts);
+  OpenedVault._(this._dataKey, this._keys, this.hosts, this.snippets);
 
   final List<int> _dataKey;
   final _Keys _keys;
   final Map<String, Host> hosts;
+  final Map<String, Snippet> snippets;
 
   static Future<OpenedVault> withPassword(String text, String password) async {
     final json = _parse(text);
@@ -255,6 +303,7 @@ class OpenedVault {
     dataKey,
     await _Keys.read(json, dataKey),
     await _readHosts(json, dataKey),
+    await _readSnippets(json, dataKey),
   );
 
   /// Mengganti master password. Recovery key tetap berlaku.
@@ -265,6 +314,7 @@ class OpenedVault {
     _dataKey,
     _keys.changed(wrap: await _Keys.wrapWith(password, _dataKey, kdf)),
     hosts,
+    snippets,
   );
 
   /// Dengan kunci yang disimpan perangkat ini, tanpa master password.
@@ -294,9 +344,41 @@ Future<Map<String, Host>> _readHosts(
   return {for (final j in list as List) j['id'] as String: Host.fromJson(j)};
 }
 
+/// Versi lama tidak mengenal bagian ini dan membuangnya saat mengunggah.
+Future<Map<String, Snippet>> _readSnippets(
+  Map<String, dynamic> json,
+  List<int> dataKey,
+) async {
+  final sealed = json['snippets'];
+  if (sealed == null) return {};
+  final list = jsonDecode(utf8.decode(await _open(sealed, dataKey)));
+  return {for (final j in list as List) j['id'] as String: Snippet.fromJson(j)};
+}
+
 /// Perubahan terbaru menang. Bila waktunya sama persis, hasilnya tetap harus
 /// sama di semua perangkat.
 bool _wins(Host a, Host b) {
+  final time = a.updatedAt.compareTo(b.updatedAt);
+  if (time != 0) return time > 0;
+  if (a.deleted != b.deleted) return a.deleted;
+  // Versi lama mengunggah ulang host yang sama tanpa setelan tambahannya.
+  if ((a.extra == null) != (b.extra == null)) return b.extra == null;
+  return jsonEncode(a).compareTo(jsonEncode(b)) > 0;
+}
+
+/// Host yang menang, dengan setelan tambahan yang dibuang versi lama
+/// dikembalikan dari yang kalah.
+Host _merged(Host mine, Host other) {
+  final (win, lose) = _wins(other, mine) ? (other, mine) : (mine, other);
+  final keep =
+      win.extra == null &&
+      !win.deleted &&
+      !lose.deleted &&
+      (lose.extra?.isNotEmpty ?? false);
+  return keep ? win.withExtra(lose.extra) : win;
+}
+
+bool _snippetWins(Snippet a, Snippet b) {
   final time = a.updatedAt.compareTo(b.updatedAt);
   if (time != 0) return time > 0;
   if (a.deleted != b.deleted) return a.deleted;
@@ -306,17 +388,29 @@ bool _wins(Host a, Host b) {
 /// Brankas terenkripsi. Isi dienkripsi dengan kunci data acak, dan kunci itu
 /// dibungkus oleh master password dan recovery key.
 class Vault extends ChangeNotifier {
-  Vault._(this.file, this._dataKey, this._keys, this._hosts, this._sync);
+  Vault._(
+    this.file,
+    this._dataKey,
+    this._keys,
+    this._hosts,
+    this._snippets,
+    this._sync,
+  );
 
   final File file;
   List<int> _dataKey;
   _Keys _keys;
   final Map<String, Host> _hosts;
+  final Map<String, Snippet> _snippets;
   SyncConfig? _sync;
   Future<void> _pending = Future.value();
 
   List<Host> get hosts => _hosts.values.where((h) => !h.deleted).toList()
     ..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+
+  List<Snippet> get snippets =>
+      _snippets.values.where((s) => !s.deleted).toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
   /// Login GitHub perangkat ini. Hanya disimpan lokal, tidak ikut diunggah.
   SyncConfig? get sync => _sync;
@@ -333,6 +427,7 @@ class Vault extends ChangeNotifier {
       file,
       dataKey,
       _Keys(wrap, null, _after(null)),
+      {},
       {},
       sync,
     );
@@ -386,6 +481,7 @@ class Vault extends ChangeNotifier {
       opened._dataKey,
       opened._keys,
       opened.hosts,
+      opened.snippets,
       sync == null ? null : SyncConfig.fromJson(sync),
     );
   }
@@ -396,9 +492,14 @@ class Vault extends ChangeNotifier {
     OpenedVault remote,
     SyncConfig sync,
   ) async {
-    final vault = Vault._(file, remote._dataKey, remote._keys, {
-      ...remote.hosts,
-    }, sync);
+    final vault = Vault._(
+      file,
+      remote._dataKey,
+      remote._keys,
+      {...remote.hosts},
+      {...remote.snippets},
+      sync,
+    );
     await vault._save();
     return vault;
   }
@@ -413,6 +514,17 @@ class Vault extends ChangeNotifier {
   /// Menyisakan penanda hapus tanpa rahasia apa pun.
   Future<void> remove(String id) =>
       put(Host(id: id, label: '', address: '', username: '', deleted: true));
+
+  Future<void> putSnippet(Snippet snippet) {
+    snippet.updatedAt = _after(_snippets[snippet.id]?.updatedAt);
+    _snippets[snippet.id] = snippet;
+    notifyListeners();
+    return _save();
+  }
+
+  /// Menyisakan penanda hapus tanpa isi perintahnya.
+  Future<void> removeSnippet(String id) =>
+      putSnippet(Snippet(id: id, name: '', command: '', deleted: true));
 
   /// Mencatat sidik jari pada data host yang terbaru, karena host bisa sudah
   /// berubah lewat sinkronisasi sejak sesi dibuka.
@@ -455,8 +567,16 @@ class Vault extends ChangeNotifier {
     }
     for (final r in remote.hosts.values) {
       final mine = _hosts[r.id];
-      if (mine == null || _wins(r, mine)) {
-        _hosts[r.id] = r;
+      final next = mine == null ? r : _merged(mine, r);
+      if (!identical(next, mine)) {
+        _hosts[r.id] = next;
+        changed = true;
+      }
+    }
+    for (final r in remote.snippets.values) {
+      final mine = _snippets[r.id];
+      if (mine == null || _snippetWins(r, mine)) {
+        _snippets[r.id] = r;
         changed = true;
       }
     }
@@ -465,6 +585,10 @@ class Vault extends ChangeNotifier {
         _hosts.values.any((h) {
           final r = remote.hosts[h.id];
           return r == null || _wins(h, r);
+        }) ||
+        _snippets.values.any((s) {
+          final r = remote.snippets[s.id];
+          return r == null || _snippetWins(s, r);
         });
     if (changed) {
       notifyListeners();
@@ -492,6 +616,11 @@ class Vault extends ChangeNotifier {
       utf8.encode(jsonEncode(_hosts.values.toList())),
       _dataKey,
     ),
+    if (_snippets.isNotEmpty)
+      'snippets': await _seal(
+        utf8.encode(jsonEncode(_snippets.values.toList())),
+        _dataKey,
+      ),
   };
 
   /// Penyimpanan diantrekan, dan ditulis lewat file sementara supaya

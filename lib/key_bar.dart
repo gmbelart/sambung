@@ -9,10 +9,17 @@ import 'terminal_page.dart';
 
 /// Tombol yang tidak ada di keyboard HP, tepat di atas keyboard.
 class KeyBar extends StatelessWidget {
-  const KeyBar(this.session, {super.key, required this.keyboardOpen});
+  const KeyBar(
+    this.session, {
+    super.key,
+    required this.keyboardOpen,
+    // SLOT-03 parameter
+  });
 
   final Session session;
   final bool keyboardOpen;
+
+  // SLOT-03 panggilan
 
   void _toggleKeyboard() =>
       keyboardOpen ? session.input.hide() : session.input.show();
@@ -98,6 +105,7 @@ class KeyBar extends StatelessWidget {
                 ),
               ),
               const VerticalDivider(width: 1),
+              // SLOT-03 tombol
               _Key(
                 label: '',
                 name: context.tr.paste,

@@ -1,9 +1,12 @@
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/material.dart';
 
+// SLOT-06 import
 import 'strings.dart';
+// SLOT-02 import
 import 'target.dart';
 import 'theme.dart';
+// SLOT-07 import
 import 'vault.dart';
 
 /// Hasil formulir. [connect] bila pengguna ingin langsung terhubung.
@@ -15,6 +18,7 @@ class HostDialog extends StatefulWidget {
     this.host,
     this.isNew = false,
     this.groups = const [],
+    // SLOT-07 parameter
   });
 
   /// Isi awal formulir.
@@ -26,16 +30,23 @@ class HostDialog extends StatefulWidget {
   /// Nama grup yang sudah dipakai, sebagai saran.
   final List<String> groups;
 
+  // SLOT-07 daftar host
+
   static Future<HostResult?> show(
     BuildContext context, {
     Host? host,
     bool isNew = false,
     List<String> groups = const [],
+    // SLOT-07 parameter show
   }) => showDialog<HostResult>(
     context: context,
     barrierDismissible: false,
-    builder: (_) =>
-        HostDialog(host: host, isNew: isNew || host == null, groups: groups),
+    builder: (_) => HostDialog(
+      host: host,
+      isNew: isNew || host == null,
+      groups: groups,
+      // SLOT-07 argumen
+    ),
   );
 
   @override
@@ -56,8 +67,17 @@ class _HostDialogState extends State<HostDialog> {
   bool _showPassword = false, _showPassphrase = false;
   late String _fingerprint = widget.host?.fingerprint ?? '';
 
+  // SLOT-02 isian
+
+  // SLOT-06 isian
+
+  // SLOT-07 isian
+
   @override
   void dispose() {
+    // SLOT-02 dispose
+    //
+    // SLOT-06 dispose
     for (final c in [
       _label,
       _address,
@@ -107,6 +127,13 @@ class _HostDialogState extends State<HostDialog> {
     final old = widget.host;
     // Alamat baru berarti server lain, jadi sidik jari lama tidak berlaku.
     final sameServer = old?.address == address && old?.port == port;
+    // Kunci yang tidak dikenal tetap ikut, mungkin milik versi lebih baru.
+    final extra = {...?old?.extra};
+    // SLOT-02 simpan
+    //
+    // SLOT-06 simpan
+    //
+    // SLOT-07 simpan
     Navigator.pop(context, (
       connect: connect,
       host: Host(
@@ -120,6 +147,7 @@ class _HostDialogState extends State<HostDialog> {
         passphrase: _useKey ? _passphrase.text : '',
         fingerprint: sameServer ? _fingerprint : '',
         group: _group.text.trim(),
+        extra: extra,
       ),
     ));
   }
@@ -282,6 +310,11 @@ class _HostDialogState extends State<HostDialog> {
                 ),
             ],
           ),
+        // SLOT-02 kolom
+        //
+        // SLOT-07 kolom
+        //
+        // SLOT-06 kolom
         if (_fingerprint.isNotEmpty)
           ListTile(
             contentPadding: EdgeInsets.zero,
