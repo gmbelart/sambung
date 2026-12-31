@@ -609,4 +609,41 @@ class StringsId extends Strings {
   // SLOT-06 port forwarding
 
   // SLOT-07 jump host
+  @override
+  String get jumpConnectThrough => 'Lewat host lain';
+  @override
+  String get jumpDirect => 'Langsung';
+  @override
+  String get jumpDeletedHost => 'Host sudah dihapus';
+  @override
+  String jumpVia(String name) => 'lewat $name';
+  @override
+  String get jumpViaMissing => 'perantara terhapus';
+  @override
+  String jumpDeleteWarning(int n) =>
+      '$n host lain tersambung lewat server ini dan tidak bisa dipakai sampai diubah.';
+  @override
+  String jumpFailed(String name, String reason) =>
+      'Tidak bisa tersambung ke $name: $reason';
+  @override
+  String jumpHostKeyChanged(String name) =>
+      'Identitas $name berubah. Bisa jadi ada yang menyadap koneksi. Jika server memang dipasang ulang, buka Ubah host untuk $name lalu hapus sidik jarinya.';
+  @override
+  String jumpForwardFailed(String jump, String target) =>
+      '$jump tidak bisa menjangkau $target.';
+  @override
+  String jumpForwardTimeout(String jump, String target) =>
+      '$jump tidak bisa menjangkau $target: tidak ada jawaban.';
+  @override
+  String jumpForwardDenied(String jump) =>
+      '$jump tidak mengizinkan penerusan koneksi.';
+  @override
+  String get jumpMissing =>
+      'Host perantara untuk server ini sudah dihapus. Buka Ubah host untuk memilih yang lain atau sambungkan langsung.';
+  @override
+  String get jumpLoop =>
+      'Rangkaian host perantara membentuk lingkaran. Buka Ubah host lalu periksa Lewat host lain.';
+  @override
+  String get jumpTooDeep =>
+      'Terlalu banyak host perantara berantai (paling banyak 5). Buka Ubah host untuk memperpendeknya.';
 }

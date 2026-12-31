@@ -281,8 +281,16 @@ class SshSession extends Session {
   final AskSecret askSecret;
 
   /// Password yang diketik saat diminta, supaya sambung ulang tidak bertanya
-  /// lagi. Hanya di memori.
-  String typedPassword = '';
+  /// lagi. Hanya di memori, dipisah per host supaya tidak pernah tertukar.
+  final _typedPasswords = <String, String>{};
+  String get typedPassword => _typedPasswords[host.id] ?? '';
+  set typedPassword(String value) {
+    if (value.isEmpty) {
+      _typedPasswords.remove(host.id);
+    } else {
+      _typedPasswords[host.id] = value;
+    }
+  }
 
   SshLink? _link;
   SSHClient? _client;
@@ -339,22 +347,26 @@ class SshSession extends Session {
     // SLOT-06 sesi ditutup
   }
 
-  Future<String?> _password() async {
-    if (host.password.isNotEmpty) return host.password;
-    if (typedPassword.isNotEmpty) return typedPassword;
-    final answer = await askSecret(host, null);
-    if (answer != null) typedPassword = answer;
+  Future<String?> _password(Host target) async {
+    if (target.password.isNotEmpty) return target.password;
+    final saved = _typedPasswords[target.id];
+    if (saved != null && saved.isNotEmpty) return saved;
+    final answer = await askSecret(target, null);
+    if (answer != null) _typedPasswords[target.id] = answer;
     return answer;
   }
 
-  Future<List<String>?> _userInfo(SSHUserInfoRequest request) async {
+  Future<List<String>?> _userInfo(
+    Host target,
+    SSHUserInfoRequest request,
+  ) async {
     final answers = <String>[];
     for (final p in request.prompts) {
       final isPassword =
           !p.echo && p.promptText.toLowerCase().contains('password');
       final answer = isPassword
-          ? await _password()
-          : await askSecret(host, p.promptText.trim(), echo: p.echo);
+          ? await _password(target)
+          : await askSecret(target, p.promptText.trim(), echo: p.echo);
       if (answer == null) return null;
       answers.add(answer);
     }
@@ -431,8 +443,18 @@ class SshSession extends Session {
           (tr) => tr.hostKeyChanged,
           (tr) => tr.hostKeyDetail(e.saved, e.received),
         );
+      } else if (e is JumpFailed && e.cause is HostKeyChanged) {
+        final c = e.cause as HostKeyChanged;
+        setStatus(
+          SessionStatus.failed,
+          (tr) => tr.jumpHostKeyChanged(e.jump.label),
+          (tr) => tr.hostKeyDetail(c.saved, c.received),
+        );
       } else {
-        if (e is SSHAuthFailError) typedPassword = '';
+        if (e is SSHAuthFailError) _typedPasswords.remove(host.id);
+        if (e is JumpFailed && e.cause is SSHAuthFailError) {
+          _typedPasswords.remove(e.jump.id);
+        }
         setStatus(SessionStatus.failed, _explain(e, host), (_) => '$e');
       }
     }
@@ -453,10 +475,32 @@ class SshSession extends Session {
     if (e is SSHKeyDecodeError) {
       return (tr) => tr.keyUnreadable;
     }
-    if (e is TimeoutException || text.contains('timed out')) {
+    if (e is TimeoutException ||
+        (e is! JumpFailed &&
+            e is! JumpForwardFailed &&
+            text.contains('timed out'))) {
       return (tr) => tr.serverSilent;
     }
     // SLOT-07 penjelasan gagal lewat jump host
+    if (e is JumpFailed) {
+      final reason = _explain(e.cause, e.jump);
+      return (tr) => tr.jumpFailed(e.jump.label, reason(tr));
+    }
+    if (e is JumpForwardFailed) {
+      return switch (e.cause) {
+        TimeoutException() => (tr) => tr.jumpForwardTimeout(
+          e.jump.label,
+          e.target.label,
+        ),
+        SSHChannelOpenError(code: 1) => (tr) => tr.jumpForwardDenied(
+          e.jump.label,
+        ),
+        _ => (tr) => tr.jumpForwardFailed(e.jump.label, e.target.label),
+      };
+    }
+    if (e is JumpMissing) return (tr) => tr.jumpMissing;
+    if (e is JumpLoop) return (tr) => tr.jumpLoop;
+    if (e is JumpTooDeep) return (tr) => tr.jumpTooDeep;
     if (text.contains('refused')) {
       return (tr) => tr.connectionRefused(host.port);
     }

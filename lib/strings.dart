@@ -361,4 +361,18 @@ abstract class Strings {
   // SLOT-06 port forwarding
 
   // SLOT-07 jump host
+  String get jumpConnectThrough;
+  String get jumpDirect;
+  String get jumpDeletedHost;
+  String jumpVia(String name);
+  String get jumpViaMissing;
+  String jumpDeleteWarning(int n);
+  String jumpFailed(String name, String reason);
+  String jumpHostKeyChanged(String name);
+  String jumpForwardFailed(String jump, String target);
+  String jumpForwardTimeout(String jump, String target);
+  String jumpForwardDenied(String jump);
+  String get jumpMissing;
+  String get jumpLoop;
+  String get jumpTooDeep;
 }

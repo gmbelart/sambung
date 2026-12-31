@@ -614,4 +614,42 @@ class StringsEn extends Strings {
   // SLOT-06 port forwarding
 
   // SLOT-07 jump host
+  @override
+  String get jumpConnectThrough => 'Connect through';
+  @override
+  String get jumpDirect => 'Direct';
+  @override
+  String get jumpDeletedHost => 'Deleted host';
+  @override
+  String jumpVia(String name) => 'via $name';
+  @override
+  String get jumpViaMissing => 'missing jump host';
+  @override
+  String jumpDeleteWarning(int n) => n == 1
+      ? '1 other host connects through this server and will stop working until edited.'
+      : '$n other hosts connect through this server and will stop working until edited.';
+  @override
+  String jumpFailed(String name, String reason) =>
+      'Could not connect to $name: $reason';
+  @override
+  String jumpHostKeyChanged(String name) =>
+      "$name's identity has changed. Someone may be intercepting the connection. If the server really was reinstalled, open Edit host for $name and delete its fingerprint.";
+  @override
+  String jumpForwardFailed(String jump, String target) =>
+      '$jump could not reach $target.';
+  @override
+  String jumpForwardTimeout(String jump, String target) =>
+      '$jump could not reach $target: no response.';
+  @override
+  String jumpForwardDenied(String jump) =>
+      '$jump does not allow forwarding connections.';
+  @override
+  String get jumpMissing =>
+      'The jump host for this server was deleted. Open Edit host to pick another one or connect directly.';
+  @override
+  String get jumpLoop =>
+      'The jump host chain forms a loop. Open Edit host and check Connect through.';
+  @override
+  String get jumpTooDeep =>
+      'Too many jump hosts in a row (maximum 5). Open Edit host to shorten the chain.';
 }

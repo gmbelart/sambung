@@ -9,6 +9,7 @@ import 'context_menu.dart';
 // SLOT-05 import
 import 'host_dialog.dart';
 import 'hosts_page.dart';
+import 'jump.dart';
 import 'key_bar.dart';
 import 'local_session.dart';
 // SLOT-06 import
@@ -203,13 +204,17 @@ class _HomePageState extends State<HomePage> {
     Host host,
     String type,
     String fingerprint,
-  ) async =>
-      mounted &&
-      await _ask(
-        context.tr.trustTitle,
-        context.tr.trustBody(host.address, '$type\n$fingerprint'),
-        context.tr.trust,
-      );
+  ) async {
+    final target = host.label == host.address
+        ? host.address
+        : '${host.label} (${host.address})';
+    return mounted &&
+        await _ask(
+          context.tr.trustTitle,
+          context.tr.trustBody(target, '$type\n$fingerprint'),
+          context.tr.trust,
+        );
+  }
 
   Future<String?> _askSecret(Host host, String? prompt, {bool echo = false}) =>
       mounted
@@ -773,6 +778,7 @@ class _HomePageState extends State<HomePage> {
       isNew: isNew,
       groups: _groups,
       // SLOT-07 daftar host untuk dipilih
+      hosts: _vault.hosts,
     );
     if (result == null || !mounted) return;
     if (!await _persist(() => _vault.put(result.host)) || !mounted) return;
@@ -837,9 +843,14 @@ class _HomePageState extends State<HomePage> {
           isNew: true,
         );
       case HostAction.delete:
+        final target = '${h.username}@${h.address}';
+        final used = jumpDependentCount(h, _vault.hosts);
+        final body = used > 0
+            ? '${context.tr.deleteHostBody(target)}\n\n${context.tr.jumpDeleteWarning(used)}'
+            : context.tr.deleteHostBody(target);
         if (await _ask(
           context.tr.deleteHost(h.label),
-          context.tr.deleteHostBody('${h.username}@${h.address}'),
+          body,
           context.tr.delete,
           danger: true,
         )) {

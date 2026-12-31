@@ -7,6 +7,7 @@ import 'strings.dart';
 import 'target.dart';
 import 'theme.dart';
 // SLOT-07 import
+import 'jump.dart';
 import 'vault.dart';
 
 /// Hasil formulir. [connect] bila pengguna ingin langsung terhubung.
@@ -19,6 +20,7 @@ class HostDialog extends StatefulWidget {
     this.isNew = false,
     this.groups = const [],
     // SLOT-07 parameter
+    this.hosts = const [],
   });
 
   /// Isi awal formulir.
@@ -31,6 +33,7 @@ class HostDialog extends StatefulWidget {
   final List<String> groups;
 
   // SLOT-07 daftar host
+  final List<Host> hosts;
 
   static Future<HostResult?> show(
     BuildContext context, {
@@ -38,6 +41,7 @@ class HostDialog extends StatefulWidget {
     bool isNew = false,
     List<String> groups = const [],
     // SLOT-07 parameter show
+    List<Host> hosts = const [],
   }) => showDialog<HostResult>(
     context: context,
     barrierDismissible: false,
@@ -46,6 +50,7 @@ class HostDialog extends StatefulWidget {
       isNew: isNew || host == null,
       groups: groups,
       // SLOT-07 argumen
+      hosts: hosts,
     ),
   );
 
@@ -72,6 +77,7 @@ class _HostDialogState extends State<HostDialog> {
   // SLOT-06 isian
 
   // SLOT-07 isian
+  late String _jumpId = widget.host?.jumpId ?? '';
 
   @override
   void dispose() {
@@ -134,6 +140,7 @@ class _HostDialogState extends State<HostDialog> {
     // SLOT-06 simpan
     //
     // SLOT-07 simpan
+    setJumpId(extra, _jumpId);
     Navigator.pop(context, (
       connect: connect,
       host: Host(
@@ -313,6 +320,13 @@ class _HostDialogState extends State<HostDialog> {
         // SLOT-02 kolom
         //
         // SLOT-07 kolom
+        if (hasJumpChoice(widget.host, widget.hosts, _jumpId))
+          JumpHostField(
+            host: widget.host,
+            hosts: widget.hosts,
+            value: _jumpId,
+            onChanged: (v) => setState(() => _jumpId = v),
+          ),
         //
         // SLOT-06 kolom
         if (_fingerprint.isNotEmpty)

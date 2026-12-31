@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'jump.dart';
 import 'prefs.dart';
 import 'strings.dart';
 import 'target.dart';
@@ -226,6 +227,7 @@ class _HostsPageState extends State<HostsPage> {
                               hosts[i],
                               pinned: widget.prefs.isPinned(hosts[i].id),
                               sessions: widget.connected(hosts[i].id),
+                              jump: jumpSubtitle(hosts[i], all, context.tr),
                               onTap: () => _connect(hosts[i]),
                               onAction: (a) => widget.onAction(hosts[i], a),
                             ),
@@ -307,6 +309,7 @@ class _HostCard extends StatelessWidget {
     this.host, {
     required this.pinned,
     required this.sessions,
+    this.jump,
     required this.onTap,
     required this.onAction,
   });
@@ -314,6 +317,7 @@ class _HostCard extends StatelessWidget {
   final Host host;
   final bool pinned;
   final int sessions;
+  final String? jump;
   final VoidCallback onTap;
   final void Function(HostAction) onAction;
 
@@ -368,7 +372,13 @@ class _HostCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final c = theme.colorScheme;
-    return Material(
+    final target = '${host.username}@${host.address}';
+    final subtitle = sessions > 0
+        ? context.tr.openSessions(sessions)
+        : jump == null
+        ? target
+        : '$target · $jump';
+    final card = Material(
       color: c.surfaceContainerLow,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
@@ -398,9 +408,7 @@ class _HostCard extends StatelessWidget {
                         style: theme.textTheme.titleMedium,
                       ),
                       Text(
-                        sessions > 0
-                            ? context.tr.openSessions(sessions)
-                            : '${host.username}@${host.address}',
+                        subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -422,6 +430,12 @@ class _HostCard extends StatelessWidget {
         ),
       ),
     );
+    return jump == null
+        ? card
+        : Tooltip(
+            message: sessions > 0 ? '$subtitle · $jump' : subtitle,
+            child: card,
+          );
   }
 }
 
