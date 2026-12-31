@@ -355,6 +355,12 @@ abstract class Strings {
   // SLOT-03 perintah tersimpan
 
   // SLOT-04 cari di terminal
+  String get searchInTerminal;
+  String get searchPrevious;
+  String get searchNext;
+  String get searchMatchCase;
+  String get searchNoMatch;
+  String searchCount(int current, int total);
 
   // SLOT-05 file di server
 

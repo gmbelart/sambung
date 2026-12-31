@@ -608,6 +608,18 @@ class StringsEn extends Strings {
   // SLOT-03 perintah tersimpan
 
   // SLOT-04 cari di terminal
+  @override
+  String get searchInTerminal => 'Find in terminal';
+  @override
+  String get searchPrevious => 'Previous match';
+  @override
+  String get searchNext => 'Next match';
+  @override
+  String get searchMatchCase => 'Match case';
+  @override
+  String get searchNoMatch => 'Not found';
+  @override
+  String searchCount(int current, int total) => '$current of $total';
 
   // SLOT-05 file di server
 
