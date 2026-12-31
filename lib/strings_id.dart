@@ -607,6 +607,117 @@ class StringsId extends Strings {
   // SLOT-05 file di server
 
   // SLOT-06 port forwarding
+  @override
+  String get forwardsTitle => 'Port';
+  @override
+  String forwardsTitleCount(int n) => 'Port ($n)';
+  @override
+  String get forwardsEmptyHint =>
+      'Buka layanan di server dari perangkat ini, atau sebaliknya.';
+  @override
+  String get forwardsAdd => 'Tambah port';
+  @override
+  String get forwardsEdit => 'Ubah port';
+  @override
+  String get forwardsAddTemporary => 'Tambah port sementara';
+  @override
+  String get forwardsTemporaryBadge => 'Sementara';
+  @override
+  String get forwardsTemporaryHint =>
+      'Port sementara tidak disimpan ke host, dan tertutup saat tab ditutup.';
+  @override
+  String get forwardsNextConnectHint =>
+      'Perubahan berlaku mulai sambungan berikutnya.';
+  @override
+  String get forwardsTypeLocal => 'Lokal';
+  @override
+  String get forwardsTypeRemote => 'Dari server';
+  @override
+  String get forwardsTypeSocks => 'Proxy SOCKS5';
+  @override
+  String get forwardsDescLocal => 'Buka layanan di server dari perangkat ini';
+  @override
+  String get forwardsDescRemote => 'Buka layanan di perangkat ini dari server';
+  @override
+  String get forwardsDescSocks => 'Pakai server sebagai proxy (SOCKS5)';
+  @override
+  String get forwardsListenPort => 'Port yang dibuka';
+  @override
+  String get forwardsListenPortHint => 'Contoh: 5432';
+  @override
+  String get forwardsTargetLocal => 'Tujuan di server';
+  @override
+  String get forwardsTargetRemote => 'Tujuan di perangkat ini';
+  @override
+  String get forwardsTargetHint => 'mis. localhost:5432';
+  @override
+  String get forwardsTargetHelper =>
+      'Isi alamat:port, atau nomor port saja untuk localhost. Untuk IPv6, pakai [::1]:5432.';
+  @override
+  String get forwardsBadTarget => 'Isi alamat:port (port 1 sampai 65535)';
+  @override
+  String get forwardsDuplicate =>
+      'Sudah ada aturan dengan sisi, alamat, dan port yang sama';
+  @override
+  String get forwardsLowPortNote =>
+      'Port di bawah 1024 biasanya perlu izin khusus.';
+  @override
+  String get forwardsAdvanced => 'Lanjutan';
+  @override
+  String get forwardsBindHost => 'Alamat dengar';
+  @override
+  String get forwardsBindHostHelper =>
+      'Bawaannya 127.0.0.1 (hanya perangkat ini).';
+  @override
+  String get forwardsPublicWarning =>
+      'Perangkat lain di jaringan bisa ikut masuk lewat port ini.';
+  @override
+  String get forwardsStatusOpening => 'Membuka...';
+  @override
+  String get forwardsStatusOpen => 'Terbuka';
+  @override
+  String get forwardsStatusStopped => 'Berhenti';
+  @override
+  String get forwardsStatusFailed => 'Gagal';
+  @override
+  String get forwardsStop => 'Hentikan';
+  @override
+  String get forwardsStart => 'Buka lagi';
+  @override
+  String get forwardsCopyAddress => 'Salin alamat';
+  @override
+  String get forwardsEditRule => 'Ubah aturan';
+  @override
+  String get forwardsDeleteRule => 'Hapus aturan';
+  @override
+  String get forwardsPaletteHint => 'Lihat atau tambah port untuk sesi ini';
+  @override
+  String forwardsOpenCount(int n) => '$n port terbuka';
+  @override
+  String forwardsInUseByOther(int port) =>
+      'Port $port sudah dipakai program lain.';
+  @override
+  String forwardsInUseBySambung(int port) =>
+      'Port $port sudah dibuka sesi lain dari Sambung.';
+  @override
+  String get forwardsServerRefused =>
+      'Server menolak membuka port ini. Periksa AllowTcpForwarding atau GatewayPorts di server.';
+  @override
+  String forwardsPermissionDenied(int port) =>
+      'Tidak punya izin untuk membuka port $port.';
+  @override
+  String forwardsOpenFailed(String detail) => 'Gagal membuka port: $detail';
+  @override
+  String forwardsTargetUnreachable(String target) =>
+      'Tidak bisa mencapai $target. Periksa apakah layanannya menyala.';
+  @override
+  String forwardsConnectionError(String detail) =>
+      'Ada koneksi yang gagal: $detail';
+  @override
+  String get forwardsNoActiveSession =>
+      'Sesi belum tersambung. Port terbuka otomatis saat tersambung.';
+  @override
+  String get forwardsPanelEmpty => 'Belum ada port yang dibuka di sesi ini.';
 
   // SLOT-07 jump host
   @override

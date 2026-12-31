@@ -612,6 +612,119 @@ class StringsEn extends Strings {
   // SLOT-05 file di server
 
   // SLOT-06 port forwarding
+  @override
+  String get forwardsTitle => 'Ports';
+  @override
+  String forwardsTitleCount(int n) => 'Ports ($n)';
+  @override
+  String get forwardsEmptyHint =>
+      'Open a service on the server from this device, or the other way around.';
+  @override
+  String get forwardsAdd => 'Add port';
+  @override
+  String get forwardsEdit => 'Edit port';
+  @override
+  String get forwardsAddTemporary => 'Add temporary port';
+  @override
+  String get forwardsTemporaryBadge => 'Temporary';
+  @override
+  String get forwardsTemporaryHint =>
+      'Temporary ports are not saved to the host. They close when the tab closes.';
+  @override
+  String get forwardsNextConnectHint => 'Changes apply on the next connection.';
+  @override
+  String get forwardsTypeLocal => 'Local';
+  @override
+  String get forwardsTypeRemote => 'Remote';
+  @override
+  String get forwardsTypeSocks => 'Proxy (SOCKS5)';
+  @override
+  String get forwardsDescLocal =>
+      'Reach a service on the server from this device';
+  @override
+  String get forwardsDescRemote =>
+      'Reach a service on this device from the server';
+  @override
+  String get forwardsDescSocks => 'Use the server as a proxy (SOCKS5)';
+  @override
+  String get forwardsListenPort => 'Port to open';
+  @override
+  String get forwardsListenPortHint => 'For example 5432';
+  @override
+  String get forwardsTargetLocal => 'Target on server';
+  @override
+  String get forwardsTargetRemote => 'Target on this device';
+  @override
+  String get forwardsTargetHint => 'localhost:5432';
+  @override
+  String get forwardsTargetHelper =>
+      'Use host:port, or just a port for localhost. For IPv6, use [::1]:5432.';
+  @override
+  String get forwardsBadTarget => 'Enter host:port (port 1 to 65535)';
+  @override
+  String get forwardsDuplicate =>
+      'Another rule already uses this side, address, and port';
+  @override
+  String get forwardsLowPortNote =>
+      'Ports below 1024 usually need special permission.';
+  @override
+  String get forwardsAdvanced => 'Advanced';
+  @override
+  String get forwardsBindHost => 'Listen address';
+  @override
+  String get forwardsBindHostHelper =>
+      'Default is 127.0.0.1 (this device only).';
+  @override
+  String get forwardsPublicWarning =>
+      'Other devices on the network can connect through this port.';
+  @override
+  String get forwardsStatusOpening => 'Opening...';
+  @override
+  String get forwardsStatusOpen => 'Open';
+  @override
+  String get forwardsStatusStopped => 'Stopped';
+  @override
+  String get forwardsStatusFailed => 'Failed';
+  @override
+  String get forwardsStop => 'Stop';
+  @override
+  String get forwardsStart => 'Open again';
+  @override
+  String get forwardsCopyAddress => 'Copy address';
+  @override
+  String get forwardsEditRule => 'Edit rule';
+  @override
+  String get forwardsDeleteRule => 'Remove rule';
+  @override
+  String get forwardsPaletteHint =>
+      'View or add forwarded ports for this session';
+  @override
+  String forwardsOpenCount(int n) => n == 1 ? '1 port open' : '$n ports open';
+  @override
+  String forwardsInUseByOther(int port) =>
+      'Port $port is already used by another program.';
+  @override
+  String forwardsInUseBySambung(int port) =>
+      'Port $port is already opened by another Sambung session.';
+  @override
+  String get forwardsServerRefused =>
+      'Server refused to open this port. Check AllowTcpForwarding or GatewayPorts on the server.';
+  @override
+  String forwardsPermissionDenied(int port) =>
+      'Permission denied for port $port.';
+  @override
+  String forwardsOpenFailed(String detail) => 'Could not open port: $detail';
+  @override
+  String forwardsTargetUnreachable(String target) =>
+      'Could not reach $target. Check that the service is running.';
+  @override
+  String forwardsConnectionError(String detail) =>
+      'A forwarded connection failed: $detail';
+  @override
+  String get forwardsNoActiveSession =>
+      'Session is not connected. Ports open automatically when connected.';
+  @override
+  String get forwardsPanelEmpty => 'No ports are forwarded in this session.';
 
   // SLOT-07 jump host
   @override

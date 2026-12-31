@@ -359,6 +359,54 @@ abstract class Strings {
   // SLOT-05 file di server
 
   // SLOT-06 port forwarding
+  String get forwardsTitle;
+  String forwardsTitleCount(int n);
+  String get forwardsEmptyHint;
+  String get forwardsAdd;
+  String get forwardsEdit;
+  String get forwardsAddTemporary;
+  String get forwardsTemporaryBadge;
+  String get forwardsTemporaryHint;
+  String get forwardsNextConnectHint;
+  String get forwardsTypeLocal;
+  String get forwardsTypeRemote;
+  String get forwardsTypeSocks;
+  String get forwardsDescLocal;
+  String get forwardsDescRemote;
+  String get forwardsDescSocks;
+  String get forwardsListenPort;
+  String get forwardsListenPortHint;
+  String get forwardsTargetLocal;
+  String get forwardsTargetRemote;
+  String get forwardsTargetHint;
+  String get forwardsTargetHelper;
+  String get forwardsBadTarget;
+  String get forwardsDuplicate;
+  String get forwardsLowPortNote;
+  String get forwardsAdvanced;
+  String get forwardsBindHost;
+  String get forwardsBindHostHelper;
+  String get forwardsPublicWarning;
+  String get forwardsStatusOpening;
+  String get forwardsStatusOpen;
+  String get forwardsStatusStopped;
+  String get forwardsStatusFailed;
+  String get forwardsStop;
+  String get forwardsStart;
+  String get forwardsCopyAddress;
+  String get forwardsEditRule;
+  String get forwardsDeleteRule;
+  String get forwardsPaletteHint;
+  String forwardsOpenCount(int n);
+  String forwardsInUseByOther(int port);
+  String forwardsInUseBySambung(int port);
+  String get forwardsServerRefused;
+  String forwardsPermissionDenied(int port);
+  String forwardsOpenFailed(String detail);
+  String forwardsTargetUnreachable(String target);
+  String forwardsConnectionError(String detail);
+  String get forwardsNoActiveSession;
+  String get forwardsPanelEmpty;
 
   // SLOT-07 jump host
   String get jumpConnectThrough;

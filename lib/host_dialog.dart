@@ -2,6 +2,7 @@ import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/material.dart';
 
 // SLOT-06 import
+import 'forwards.dart';
 import 'strings.dart';
 // SLOT-02 import
 import 'target.dart';
@@ -75,6 +76,7 @@ class _HostDialogState extends State<HostDialog> {
   // SLOT-02 isian
 
   // SLOT-06 isian
+  late final _forwards = List<Forward>.of(widget.host?.forwards ?? const []);
 
   // SLOT-07 isian
   late String _jumpId = widget.host?.jumpId ?? '';
@@ -138,6 +140,7 @@ class _HostDialogState extends State<HostDialog> {
     // SLOT-02 simpan
     //
     // SLOT-06 simpan
+    writeForwardsExtra(extra, _forwards);
     //
     // SLOT-07 simpan
     setJumpId(extra, _jumpId);
@@ -329,6 +332,7 @@ class _HostDialogState extends State<HostDialog> {
           ),
         //
         // SLOT-06 kolom
+        ForwardsSection(forwards: _forwards, onChanged: () => setState(() {})),
         if (_fingerprint.isNotEmpty)
           ListTile(
             contentPadding: EdgeInsets.zero,
