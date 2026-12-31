@@ -357,6 +357,59 @@ abstract class Strings {
   // SLOT-04 cari di terminal
 
   // SLOT-05 file di server
+  String get filesTitle;
+  String get filesUp;
+  String get filesRefresh;
+  String get filesPathHint;
+  String get filesGo;
+  String get filesShowHidden;
+  String get filesHideHidden;
+  String get filesNewFolder;
+  String get filesUpload;
+  String get filesDownload;
+  String get filesRename;
+  String get filesCopyPath;
+  String get filesPathCopied;
+  String get filesEmptyFolder;
+  String get filesLoading;
+  String get filesBrokenLink;
+  String get filesLink;
+  String get filesFolderName;
+  String get filesNewName;
+  String get filesInvalidName;
+  String filesDeleteTitle(String name);
+  String get filesDeleteFileBody;
+  String get filesDeleteLinkBody;
+  String get filesDeleteEmptyFolderBody;
+  String filesDeleteFolderBody(int count);
+  String get filesCounting;
+  String get filesConflictTitle;
+  String filesConflictBody(String name);
+  String get filesReplace;
+  String get filesKeepBoth;
+  String get filesSkip;
+  String get filesTransfers;
+  String get filesClearDone;
+  String get filesQueued;
+  String get filesTransferDone;
+  String get filesTransferCancelled;
+  String get filesCancelTransfer;
+  String get filesCloseBusyTitle;
+  String filesCloseBusyBody(int count);
+  String get filesCloseAndCancel;
+  String get filesDisconnected;
+  String get filesPermissionDenied;
+  String get filesNotFound;
+  String get filesDiskFull;
+  String get filesSftpUnsupported;
+  String get filesConnectionLost;
+  String get filesAlreadyExists;
+  String filesOperationFailed(String why);
+  String filesMoreActions(String name);
+  String get filesEditPath;
+  String filesUploaded(String name);
+  String filesDownloaded(String name);
+  String get filesSaveFailed;
 
   // SLOT-06 port forwarding
 

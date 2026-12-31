@@ -44,6 +44,7 @@ dependencies:
   flutter_pty2: ^4.0.0
   flutter_localizations:
     sdk: flutter
+  file_selector: ^1.1.0
 
 dev_dependencies:
   flutter_test:

@@ -605,6 +605,120 @@ class StringsId extends Strings {
   // SLOT-04 cari di terminal
 
   // SLOT-05 file di server
+  @override
+  String get filesTitle => 'File server';
+  @override
+  String get filesUp => 'Naik satu folder';
+  @override
+  String get filesRefresh => 'Muat ulang';
+  @override
+  String get filesPathHint => 'Ketik lokasi folder';
+  @override
+  String get filesGo => 'Buka lokasi';
+  @override
+  String get filesShowHidden => 'Tampilkan file tersembunyi';
+  @override
+  String get filesHideHidden => 'Sembunyikan file tersembunyi';
+  @override
+  String get filesNewFolder => 'Folder baru';
+  @override
+  String get filesUpload => 'Unggah';
+  @override
+  String get filesDownload => 'Unduh';
+  @override
+  String get filesRename => 'Ganti nama';
+  @override
+  String get filesCopyPath => 'Salin lokasi';
+  @override
+  String get filesPathCopied => 'Lokasi disalin';
+  @override
+  String get filesEmptyFolder => 'Folder ini kosong';
+  @override
+  String get filesLoading => 'Membuka folder...';
+  @override
+  String get filesBrokenLink => 'Tautan rusak';
+  @override
+  String get filesLink => 'Tautan';
+  @override
+  String get filesFolderName => 'Nama folder';
+  @override
+  String get filesNewName => 'Nama baru';
+  @override
+  String get filesInvalidName =>
+      'Nama tidak boleh berisi / atau berupa . atau ..';
+  @override
+  String filesDeleteTitle(String name) => 'Hapus $name?';
+  @override
+  String get filesDeleteFileBody =>
+      'File ini akan dihapus permanen dari server.';
+  @override
+  String get filesDeleteLinkBody =>
+      'Hanya tautan ini yang dihapus. File atau folder tujuannya tetap aman.';
+  @override
+  String get filesDeleteEmptyFolderBody =>
+      'Folder kosong ini akan dihapus dari server.';
+  @override
+  String filesDeleteFolderBody(int count) =>
+      'Folder ini beserta $count isi di dalamnya akan dihapus permanen.';
+  @override
+  String get filesCounting => 'Menghitung isi folder...';
+  @override
+  String get filesConflictTitle => 'File sudah ada';
+  @override
+  String filesConflictBody(String name) =>
+      '"$name" sudah ada di sini. Pilih tindakan.';
+  @override
+  String get filesReplace => 'Ganti';
+  @override
+  String get filesKeepBoth => 'Simpan keduanya';
+  @override
+  String get filesSkip => 'Lewati';
+  @override
+  String get filesTransfers => 'Transfer';
+  @override
+  String get filesClearDone => 'Bersihkan selesai';
+  @override
+  String get filesQueued => 'Mengantre';
+  @override
+  String get filesTransferDone => 'Selesai';
+  @override
+  String get filesTransferCancelled => 'Dibatalkan';
+  @override
+  String get filesCancelTransfer => 'Batalkan transfer';
+  @override
+  String get filesCloseBusyTitle => 'Transfer masih berjalan';
+  @override
+  String filesCloseBusyBody(int count) =>
+      'Masih ada $count transfer berjalan. Menutup panel akan membatalkannya.';
+  @override
+  String get filesCloseAndCancel => 'Tutup dan batalkan';
+  @override
+  String get filesDisconnected =>
+      'Koneksi putus. Sambungkan ulang sesi, lalu tekan Muat ulang.';
+  @override
+  String get filesPermissionDenied => 'Tidak punya izin.';
+  @override
+  String get filesNotFound => 'File atau folder tidak ditemukan.';
+  @override
+  String get filesDiskFull => 'Ruang penyimpanan penuh.';
+  @override
+  String get filesSftpUnsupported => 'Server tidak mendukung SFTP.';
+  @override
+  String get filesConnectionLost => 'Koneksi terputus.';
+  @override
+  String get filesAlreadyExists => 'Nama itu sudah dipakai.';
+  @override
+  String filesOperationFailed(String why) => 'Tindakan gagal: $why';
+  @override
+  String filesMoreActions(String name) => 'Tindakan untuk $name';
+  @override
+  String get filesEditPath => 'Ketik lokasi';
+  @override
+  String filesUploaded(String name) => '$name selesai diunggah';
+  @override
+  String filesDownloaded(String name) => '$name selesai diunduh';
+  @override
+  String get filesSaveFailed => 'Gagal menyimpan file.';
 
   // SLOT-06 port forwarding
 
