@@ -20,6 +20,7 @@ import 'prefs.dart';
 import 'quick_unlock.dart';
 import 'settings_dialog.dart';
 // SLOT-03 import
+import 'snippets.dart';
 import 'split_pane.dart';
 import 'strings.dart';
 import 'sync.dart';
@@ -955,6 +956,51 @@ class _HomePageState extends State<HomePage> {
   // Perintah dan pintasan
 
   // SLOT-03 buka daftar perintah
+  Future<void> _openSnippets([Session? target]) async {
+    final keyboardWasOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    if (isTouch && !keyboardWasOpen) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+    var unlocked = false;
+    await SnippetPanel.show(
+      context,
+      vault: _locked ? null : _vault,
+      session: target,
+      persist: _persist,
+      onUnlock: () {
+        unlocked = true;
+        _select(null);
+      },
+    );
+    if (!mounted || unlocked) return;
+    if (target != null && !target.closed && _activeSession == target) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || target.closed || _activeSession != target) return;
+        if (isTouch) {
+          if (keyboardWasOpen) {
+            target.input.show();
+          } else {
+            target.input.hide();
+          }
+        } else {
+          target.focus.requestFocus();
+        }
+      });
+    } else if (!isTouch) {
+      _focusActive();
+    }
+  }
+
+  void _runSnippet(Session session, Snippet snippet) {
+    sendSnippet(session, snippet.command, run: snippet.run);
+    if (!isTouch && !session.closed && _activeSession == session) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !session.closed && _activeSession == session) {
+          session.focus.requestFocus();
+        }
+      });
+    }
+  }
 
   // SLOT-05 buka file server
 
@@ -1029,6 +1075,22 @@ class _HomePageState extends State<HomePage> {
                 subtitle: '${appKeys}W',
               ),
             // SLOT-03 palet
+            Command(
+              tr.savedCommands,
+              Icons.playlist_play,
+              () => unawaited(_openSnippets(tab.focusedSession)),
+              subtitle: isTouch ? '' : '${appKeys}S',
+            ),
+            if (!_locked &&
+                tab.focusedSession != null &&
+                tab.focusedSession!.status == SessionStatus.connected)
+              for (final s in _vault.snippets)
+                Command(
+                  s.name,
+                  s.run ? Icons.play_arrow_outlined : Icons.keyboard_outlined,
+                  () => _runSnippet(tab.focusedSession!, s),
+                  subtitle: snippetPreview(s.command),
+                ),
             //
             // SLOT-04 palet
             if (tab.focusedSession case final s?)
@@ -1112,6 +1174,9 @@ class _HomePageState extends State<HomePage> {
         run = () => _splitPane(_active!, _active!.focused, Axis.vertical);
       }
       // SLOT-03 pintasan
+      if (app && k == LogicalKeyboardKey.keyS) {
+        run = () => unawaited(_openSnippets(_activeSession));
+      }
       //
       // SLOT-04 pintasan
       if ((isMac ? cmd && !shift : ctrl && shift) &&
@@ -1500,6 +1565,12 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             // SLOT-03 menu HP
+            PopupMenuItem(
+              value: () => unawaited(
+                _openSnippets(focused is SessionItem ? focused.session : null),
+              ),
+              child: Text(context.tr.savedCommands),
+            ),
             //
             // SLOT-04 menu HP
             if (focused is SessionItem)
@@ -1631,6 +1702,7 @@ class _HomePageState extends State<HomePage> {
             ? () => unawaited(_requestCloseItem(tab, item))
             : null,
         // SLOT-03 argumen
+        onSnippets: () => unawaited(_openSnippets(session)),
         //
         // SLOT-05 argumen
       ),
@@ -1784,6 +1856,7 @@ class _HomePageState extends State<HomePage> {
                     activeSession,
                     keyboardOpen: keyboardOpen,
                     // SLOT-03 tombol di baris tombol HP
+                    onSnippets: () => unawaited(_openSnippets(activeSession)),
                   ),
               ],
             ),

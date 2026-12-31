@@ -640,6 +640,54 @@ class StringsEn extends Strings {
       'For example tmux new -A -s work so you can pick up your work from another device.';
 
   // SLOT-03 perintah tersimpan
+  @override
+  String get savedCommands => 'Saved commands';
+  @override
+  String get snippetNew => 'New command';
+  @override
+  String get snippetEdit => 'Edit command';
+  @override
+  String get snippetSearch => 'Search saved commands';
+  @override
+  String get snippetRun => 'Run';
+  @override
+  String get snippetTypeOnly => 'Type only';
+  @override
+  String get snippetName => 'Name';
+  @override
+  String get snippetNameHint => 'For example: Check disk space';
+  @override
+  String get snippetCommand => 'Command';
+  @override
+  String get snippetCommandHint => 'For example: df -h';
+  @override
+  String get snippetRunImmediately => 'Run right away';
+  @override
+  String get snippetRunImmediatelyHint =>
+      'When off, tapping only types it so you can finish it first.';
+  @override
+  String get snippetLocked => 'Vault is locked';
+  @override
+  String get snippetLockedHint =>
+      'Unlock the vault to see and run your saved commands.';
+  @override
+  String get snippetEmpty => 'No saved commands yet';
+  @override
+  String get snippetEmptyHint =>
+      'Save a command once, then run it with one tap on any device.';
+  @override
+  String get snippetAddFirst => 'Add your first command';
+  @override
+  String get snippetNotConnected =>
+      'Not connected yet. You can still manage the list.';
+  @override
+  String get snippetNoSession =>
+      'Open a terminal session to run commands. You can still manage the list.';
+  @override
+  String snippetDelete(String name) => 'Delete $name?';
+  @override
+  String get snippetDeleteBody =>
+      'This command will be deleted from the vault.';
 
   // SLOT-04 cari di terminal
   @override

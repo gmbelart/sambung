@@ -793,6 +793,7 @@ class TerminalPane extends StatefulWidget {
     this.onSplitDown,
     this.onClosePane,
     // SLOT-03 parameter
+    this.onSnippets,
     //
     // SLOT-05 parameter
   });
@@ -810,6 +811,7 @@ class TerminalPane extends StatefulWidget {
   final VoidCallback? onClosePane;
 
   // SLOT-03 panggilan dari menu
+  final VoidCallback? onSnippets;
 
   // SLOT-05 panggilan dari menu
 
@@ -1043,6 +1045,13 @@ class _TerminalPaneState extends State<TerminalPane> {
         ),
         //
         // SLOT-03 menu klik kanan
+        if (widget.onSnippets != null)
+          ContextMenuItem(
+            label: tr.savedCommands,
+            icon: Icons.playlist_play,
+            shortcut: '${appKeys}S',
+            onTap: widget.onSnippets,
+          ),
         //
         // SLOT-05 menu klik kanan
         if (widget.onSplitRight != null || widget.onSplitDown != null) ...[
