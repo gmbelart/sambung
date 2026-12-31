@@ -22,6 +22,7 @@ import 'ssh_link.dart';
 import 'forwards.dart';
 import 'strings.dart';
 // SLOT-02 import
+import 'startup.dart';
 import 'terminal_input.dart';
 // SLOT-01 import
 import 'theme.dart';
@@ -429,6 +430,7 @@ class SshSession extends Session {
             }, onError: (_) {});
       }
       // SLOT-02 perintah saat tersambung
+      sendStartup(shell, host);
       await shell.done;
       if (stale()) return;
       _stop(link);

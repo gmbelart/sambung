@@ -351,6 +351,8 @@ abstract class Strings {
   // SLOT-01 sesi tahan putus
 
   // SLOT-02 perintah saat tersambung
+  String get startupCommandOptional;
+  String get startupCommandHelper;
 
   // SLOT-03 perintah tersimpan
 

@@ -604,6 +604,11 @@ class StringsEn extends Strings {
   // SLOT-01 sesi tahan putus
 
   // SLOT-02 perintah saat tersambung
+  @override
+  String get startupCommandOptional => 'Command on connect (optional)';
+  @override
+  String get startupCommandHelper =>
+      'For example tmux new -A -s work so you can pick up your work from another device.';
 
   // SLOT-03 perintah tersimpan
 
