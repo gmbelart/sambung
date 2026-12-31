@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 // SLOT-06 import
 import 'strings.dart';
 // SLOT-02 import
+import 'startup.dart';
 import 'target.dart';
 import 'theme.dart';
 // SLOT-07 import
@@ -68,6 +69,7 @@ class _HostDialogState extends State<HostDialog> {
   late String _fingerprint = widget.host?.fingerprint ?? '';
 
   // SLOT-02 isian
+  late final _startup = TextEditingController(text: widget.host?.startup);
 
   // SLOT-06 isian
 
@@ -76,6 +78,7 @@ class _HostDialogState extends State<HostDialog> {
   @override
   void dispose() {
     // SLOT-02 dispose
+    _startup.dispose();
     //
     // SLOT-06 dispose
     for (final c in [
@@ -130,6 +133,7 @@ class _HostDialogState extends State<HostDialog> {
     // Kunci yang tidak dikenal tetap ikut, mungkin milik versi lebih baru.
     final extra = {...?old?.extra};
     // SLOT-02 simpan
+    writeStartup(extra, _startup.text);
     //
     // SLOT-06 simpan
     //
@@ -311,6 +315,28 @@ class _HostDialogState extends State<HostDialog> {
             ],
           ),
         // SLOT-02 kolom
+        TextFormField(
+          key: startupFieldKey,
+          controller: _startup,
+          autocorrect: false,
+          enableSuggestions: false,
+          keyboardType: TextInputType.text,
+          textInputAction: TextInputAction.next,
+          minLines: 1,
+          maxLines: 3,
+          inputFormatters: startupFormatters,
+          style: const TextStyle(
+            fontFamily: 'monospace',
+            fontFamilyFallback: monoFallback,
+          ),
+          decoration: InputDecoration(
+            labelText: context.tr.startupCommandOptional,
+            helperText: context.tr.startupCommandHelper,
+            helperMaxLines: 4,
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            alignLabelWithHint: true,
+          ),
+        ),
         //
         // SLOT-07 kolom
         //

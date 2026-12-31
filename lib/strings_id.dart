@@ -599,6 +599,11 @@ class StringsId extends Strings {
   // SLOT-01 sesi tahan putus
 
   // SLOT-02 perintah saat tersambung
+  @override
+  String get startupCommandOptional => 'Perintah saat tersambung (opsional)';
+  @override
+  String get startupCommandHelper =>
+      'Misalnya tmux new -A -s kerja supaya pekerjaan bisa dilanjutkan dari perangkat lain.';
 
   // SLOT-03 perintah tersimpan
 
