@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 // SLOT-01 import
+import 'background.dart';
 import 'context_menu.dart';
 // SLOT-05 import
 import 'host_dialog.dart';
@@ -77,6 +78,58 @@ class _HomePageState extends State<HomePage> {
   bool _confirmingExit = false;
 
   // SLOT-01 layanan latar belakang
+  void _syncBackground() {
+    final count = _allSessions
+        .whereType<SshSession>()
+        .where(
+          (s) =>
+              !s.closed &&
+              (s.status == SessionStatus.connected ||
+                  s.status == SessionStatus.waiting),
+        )
+        .length;
+    unawaited(BackgroundSessions.update(count, _prefs.language.strings));
+  }
+
+  void _onPrefsChanged() {
+    if (!_prefs.autoReconnect) {
+      for (final s in _allSessions.whereType<SshSession>()) {
+        if (s.status == SessionStatus.waiting) s.stopReconnect();
+      }
+    }
+    _syncBackground();
+  }
+
+  void _onAppResumed() {
+    for (final s in _allSessions.whereType<SshSession>()) {
+      s.onAppResumed();
+    }
+  }
+
+  void _disconnectAllSsh() {
+    final removeTabs = <WorkspaceTab>[];
+    for (final tab in _tabs) {
+      final ssh = tab.sessions.whereType<SshSession>().toList();
+      if (ssh.isEmpty) continue;
+      var empty = false;
+      for (final s in ssh) {
+        empty = tab.removeSession(s);
+        _dismissed.remove(s);
+        s.close();
+        if (empty) break;
+      }
+      if (empty || tab.sessions.isEmpty) {
+        tab.disposePickers();
+        removeTabs.add(tab);
+      }
+    }
+    for (final tab in removeTabs) {
+      _tabs.remove(tab);
+    }
+    if (_active != null && !_tabs.contains(_active)) _active = null;
+    if (mounted) setState(() {});
+    _syncBackground();
+  }
 
   bool get _locked => widget.sync == null;
   List<Session> get _allSessions => [for (final t in _tabs) ...t.sessions];
@@ -95,7 +148,12 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     // SLOT-01 mulai, dan aplikasi kembali dibuka
-    _lifecycle = AppLifecycleListener(onExitRequested: _onExitRequested);
+    BackgroundSessions.onDisconnectAll = _disconnectAllSsh;
+    _prefs.addListener(_onPrefsChanged);
+    _lifecycle = AppLifecycleListener(
+      onExitRequested: _onExitRequested,
+      onResume: _onAppResumed,
+    );
     if (widget.startLocal) _openLocal();
   }
 
@@ -132,6 +190,10 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _prefs.removeListener(_onPrefsChanged);
+    if (BackgroundSessions.onDisconnectAll == _disconnectAllSsh) {
+      BackgroundSessions.onDisconnectAll = null;
+    }
     if (_menuOpen) dismissFastContextMenu();
     for (final tab in _tabs) {
       tab.disposePickers();
@@ -254,6 +316,11 @@ class _HomePageState extends State<HomePage> {
     final s = SshSession(host, _vault, _confirmHostKey, _askSecret);
     if (s.saved) _prefs.opened(host.id);
     // SLOT-01 sesi baru
+    s.configureReconnect(
+      enabled: () => _prefs.autoReconnect,
+      strings: () => _prefs.language.strings,
+      onStateChange: _syncBackground,
+    );
     return s;
   }
 
@@ -765,7 +832,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _lock() async {
     final open = _allSessions
         .whereType<SshSession>()
-        .where((s) => s.status == SessionStatus.connected)
+        .where((s) => s.isBusy)
         .length;
     if (open == 0 ||
         await _ask(
@@ -1729,6 +1796,11 @@ class _StatusIcon extends StatelessWidget {
             Icons.circle,
             size: 10,
             color: c.primary,
+          ),
+          SessionStatus.waiting => Icon(
+            Icons.sync,
+            size: 18,
+            color: c.tertiary,
           ),
           SessionStatus.ended => Icon(
             Icons.link_off,

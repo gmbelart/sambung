@@ -22,6 +22,7 @@ class Prefs extends ChangeNotifier {
         _terminalTheme = j['terminalTheme'] as String;
       }
       _quickUnlock = j['quickUnlock'] as bool? ?? _quickUnlock;
+      _autoReconnect = j['autoReconnect'] as bool? ?? _autoReconnect;
       _pinned.addAll((j['pinned'] as List? ?? []).cast<String>());
       _recent.addAll((j['recent'] as List? ?? []).cast<String>());
     } catch (_) {
@@ -37,6 +38,7 @@ class Prefs extends ChangeNotifier {
   double _fontSize = defaultFont;
   String _terminalTheme = terminalThemes.keys.first;
   bool _quickUnlock = true;
+  bool _autoReconnect = true;
   final _pinned = <String>{};
   final _recent = <String>[];
   Future<void> _pending = Future.value();
@@ -46,6 +48,7 @@ class Prefs extends ChangeNotifier {
   double get fontSize => _fontSize;
   String get terminalTheme => _terminalTheme;
   bool get quickUnlock => _quickUnlock;
+  bool get autoReconnect => _autoReconnect;
   bool isPinned(String id) => _pinned.contains(id);
 
   /// Id host yang terakhir dibuka, terbaru lebih dulu.
@@ -55,6 +58,7 @@ class Prefs extends ChangeNotifier {
   set themeMode(ThemeMode v) => _change(() => _themeMode = v);
   set terminalTheme(String v) => _change(() => _terminalTheme = v);
   set quickUnlock(bool v) => _change(() => _quickUnlock = v);
+  set autoReconnect(bool v) => _change(() => _autoReconnect = v);
   set fontSize(double v) {
     final next = v.clamp(minFont, maxFont).toDouble();
     if (next != _fontSize) _change(() => _fontSize = next);
@@ -82,6 +86,7 @@ class Prefs extends ChangeNotifier {
       'fontSize': _fontSize,
       'terminalTheme': _terminalTheme,
       'quickUnlock': _quickUnlock,
+      'autoReconnect': _autoReconnect,
       'pinned': _pinned.toList(),
       'recent': _recent,
     });
