@@ -645,7 +645,7 @@ class SshSession extends Session {
         forwards.open(
           client,
           host.forwards,
-          serverKey: '${host.address}:${host.port}',
+          serverKey: '${host.jumpId}|${host.address}:${host.port}',
         ),
       );
       for (final stream in [shell.stdout, shell.stderr]) {

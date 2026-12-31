@@ -905,6 +905,9 @@ class StringsId extends Strings {
   String forwardsInUseBySambung(int port) =>
       'Port $port sudah dibuka sesi lain dari Sambung.';
   @override
+  String get forwardsHeldByOldConnection =>
+      'Server mungkin masih memegang port ini untuk koneksi yang putus. Dicoba lagi sampai 10 menit.';
+  @override
   String get forwardsServerRefused =>
       'Server menolak membuka port ini. Periksa AllowTcpForwarding atau GatewayPorts di server.';
   @override

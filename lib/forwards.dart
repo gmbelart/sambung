@@ -247,6 +247,7 @@ class ForwardEntry {
 
   SSHPortForward? _handle;
   int _op = 0;
+  Timer? _retry;
 }
 
 /// Melacak port yang sedang dipakai sesi-sesi Sambung lain supaya bentrok
@@ -275,6 +276,20 @@ final _activeClaims = <_PortClaim>{};
 /// Pengelola port forwarding untuk satu [SshSession].
 class PortForwards extends ChangeNotifier {
   final _entries = <ForwardEntry>[];
+
+  /// Jeda mencoba lagi port remote yang masih dipegang koneksi lama di server.
+  /// Yang terakhir diulang sampai [retryLimit].
+  @visibleForTesting
+  static List<Duration> retryDelays = const [
+    Duration(seconds: 2),
+    Duration(seconds: 5),
+    Duration(seconds: 10),
+    Duration(seconds: 30),
+  ];
+  static const retryLimit = Duration(minutes: 10);
+
+  /// Port remote yang pernah dibuka di tab ini, jadi server mengizinkannya.
+  final _allowedRemote = <Forward>{};
   final _inFlight = <Future<void>>{};
   final _closing = <Future<void>>{};
 
@@ -358,6 +373,7 @@ class PortForwards extends ChangeNotifier {
     final closes = <Future<void>>[];
     for (final entry in _entries) {
       entry._op++;
+      entry._retry?.cancel();
       entry.status = ForwardStatus.stopped;
       entry.error = null;
       entry.note = null;
@@ -377,6 +393,7 @@ class PortForwards extends ChangeNotifier {
   Future<void> stopEntry(ForwardEntry entry) async {
     if (!_entries.contains(entry)) return;
     entry._op++;
+    entry._retry?.cancel();
     _releaseEntryClaim(entry.rule);
     final handle = entry._handle;
     entry._handle = null;
@@ -418,8 +435,15 @@ class PortForwards extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> _openEntry(ForwardEntry entry, SSHClient client, int gen) {
+  Future<void> _openEntry(
+    ForwardEntry entry,
+    SSHClient client,
+    int gen, {
+    int retries = 0,
+    Duration waited = Duration.zero,
+  }) {
     final op = ++entry._op;
+    entry._retry?.cancel();
     bool stale() =>
         _disposed ||
         gen != _generation ||
@@ -460,6 +484,7 @@ class PortForwards extends ChangeNotifier {
         entry.status = ForwardStatus.open;
         entry.activePort = handle.port;
         entry.error = null;
+        if (!rule.isLocalSide) _allowedRemote.add(rule);
         _notify();
 
         final activeHandle = handle;
@@ -483,6 +508,26 @@ class PortForwards extends ChangeNotifier {
         entry.status = ForwardStatus.failed;
         entry.error = _explainOpenError(e, rule);
         entry.activePort = null;
+        // Server yang tadinya mengizinkan biasanya hanya belum sadar koneksi
+        // lama sudah mati, dan masih memegang port-nya.
+        if (e is SSHForwardError && _allowedRemote.contains(rule)) {
+          entry.error = (tr) => tr.forwardsHeldByOldConnection;
+          final delay = retryDelays[retries.clamp(0, retryDelays.length - 1)];
+          if (waited + delay <= retryLimit) {
+            entry._retry = Timer(delay, () {
+              if (stale()) return;
+              unawaited(
+                _openEntry(
+                  entry,
+                  client,
+                  gen,
+                  retries: retries + 1,
+                  waited: waited + delay,
+                ),
+              );
+            });
+          }
+        }
         _notify();
       }
     }();

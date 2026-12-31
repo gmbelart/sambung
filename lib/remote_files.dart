@@ -211,13 +211,19 @@ String numberedName(String name, bool Function(String candidate) exists) {
 Future<String> uniqueRemoteName(
   RemoteFiles files,
   String dir,
-  String name,
-) async {
-  if (!await files.exists(joinRemotePath(dir, name))) return name;
+  String name, {
+  bool Function(String path)? taken,
+}) async {
+  Future<bool> used(String n) async {
+    final path = joinRemotePath(dir, n);
+    return (taken?.call(path) ?? false) || await files.exists(path);
+  }
+
+  if (!await used(name)) return name;
   final (base, ext) = _splitExtension(name);
   for (var i = 2; ; i++) {
     final candidate = '$base ($i)$ext';
-    if (!await files.exists(joinRemotePath(dir, candidate))) return candidate;
+    if (!await used(candidate)) return candidate;
   }
 }
 
@@ -372,21 +378,24 @@ AppException mapRemoteFileError(Object error) {
 }
 
 /// Menentukan jalur unggahan bila nama tujuan di server sudah ada.
+/// [taken] menandai nama yang sudah dipesan unggahan lain di antrean.
 /// Mengembalikan null bila pengguna memilih Lewati atau membatalkan dialog.
 Future<String?> resolveUploadTarget(
   RemoteFiles files,
   String dir,
   String fileName,
-  Future<ConflictChoice?> Function(String name) onConflict,
-) async {
+  Future<ConflictChoice?> Function(String name) onConflict, {
+  bool Function(String path)? taken,
+}) async {
   final initial = joinRemotePath(dir, fileName);
-  if (!await files.exists(initial)) return initial;
+  final reserved = taken?.call(initial) ?? false;
+  if (!reserved && !await files.exists(initial)) return initial;
   final choice = await onConflict(fileName);
   switch (choice) {
     case ConflictChoice.replace:
       return initial;
     case ConflictChoice.keepBoth:
-      final unique = await uniqueRemoteName(files, dir, fileName);
+      final unique = await uniqueRemoteName(files, dir, fileName, taken: taken);
       return joinRemotePath(dir, unique);
     case ConflictChoice.skip:
     case null:
@@ -740,8 +749,14 @@ class SftpRemoteFiles implements RemoteFiles {
       throw mapRemoteFileError(e);
     }
 
-    final dir = parentRemotePath(remotePath);
-    final base = remoteBaseName(remotePath);
+    final ({String path, SftpFileMode? mode}) old;
+    try {
+      old = await _replaced(remotePath);
+    } catch (e) {
+      throw mapRemoteFileError(e);
+    }
+    final dir = parentRemotePath(old.path);
+    final base = remoteBaseName(old.path);
     final tempPath = joinRemotePath(dir, '.$base.sambung-${_randomSuffix()}');
 
     SftpFile? remoteFile;
@@ -759,6 +774,7 @@ class SftpRemoteFiles implements RemoteFiles {
       );
       tempCreated = true;
 
+      if (old.mode case final mode?) await _applyMode(tempPath, mode);
       if (cancel?.isCancelled == true) throw const TransferCancelled();
 
       final byteStream = localFile.openRead().map(
@@ -779,7 +795,7 @@ class SftpRemoteFiles implements RemoteFiles {
       await remoteFile.close();
       remoteFile = null;
 
-      await _commitUpload(tempPath, remotePath);
+      await _commitUpload(tempPath, old.path);
       committed = true;
       onProgress(total, total);
     } catch (e) {
@@ -796,6 +812,34 @@ class SftpRemoteFiles implements RemoteFiles {
         throw const TransferCancelled();
       }
       throw mapRemoteFileError(e);
+    }
+  }
+
+  /// Berkas yang akan digantikan: tujuan asli bila [path] tautan simbolis,
+  /// beserta izinnya. Izinnya null bila belum ada berkas di sana.
+  Future<({String path, SftpFileMode? mode})> _replaced(String path) async {
+    try {
+      final link = await _sftp.stat(path, followLink: false);
+      if (!link.isSymbolicLink) return (path: path, mode: link.mode);
+      final target = await _sftp.stat(path);
+      return (path: await _sftp.absolute(path), mode: target.mode);
+    } on SftpStatusError catch (e) {
+      // Belum ada, atau tautannya rusak sehingga tautan itu yang diganti.
+      if (e.code == SftpStatusCode.noSuchFile) return (path: path, mode: null);
+      rethrow;
+    }
+  }
+
+  /// Memasang izin berkas lama sebelum isinya ditulis, supaya berkas rahasia
+  /// tidak sempat terbaca pengguna lain di server.
+  Future<void> _applyMode(String path, SftpFileMode mode) async {
+    try {
+      await _sftp.setStat(
+        path,
+        SftpFileAttrs(mode: SftpFileMode.value(mode.value & 0x1FF)),
+      );
+    } on SftpStatusError catch (e) {
+      if (e.code != SftpStatusCode.opUnsupported) rethrow;
     }
   }
 

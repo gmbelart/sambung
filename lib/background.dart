@@ -37,13 +37,20 @@ class BackgroundSessions {
   /// Menyalakan, memperbarui, atau mematikan layanan latar belakang sesuai
   /// jumlah sesi SSH yang tersambung atau sedang menunggu sambung ulang.
   /// Hanya mengirim ke Android bila jumlah atau teks pemberitahuannya berubah.
-  static Future<void> update(int count, [Strings? tr]) async {
+  /// [again] mengirim ulang walau sama, karena Android bisa menolak memulai
+  /// layanan selama aplikasi di latar belakang.
+  static Future<void> update(
+    int count, [
+    Strings? tr,
+    bool again = false,
+  ]) async {
     if (!_supported) return;
     final next = count < 0 ? 0 : count;
     final strings = tr ?? Language.en.strings;
     final body = next > 0 ? strings.reconnectNotificationBody(next) : '';
     final disconnect = next > 0 ? strings.reconnectDisconnectAll : '';
-    if (next == _lastCount &&
+    if (!(again && next > 0) &&
+        next == _lastCount &&
         body == _lastBody &&
         disconnect == _lastDisconnect) {
       return;

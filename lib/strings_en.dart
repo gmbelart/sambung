@@ -916,6 +916,9 @@ class StringsEn extends Strings {
   String forwardsInUseBySambung(int port) =>
       'Port $port is already opened by another Sambung session.';
   @override
+  String get forwardsHeldByOldConnection =>
+      'The server may still be holding this port for the dropped connection. Trying again for up to 10 minutes.';
+  @override
   String get forwardsServerRefused =>
       'Server refused to open this port. Check AllowTcpForwarding or GatewayPorts on the server.';
   @override

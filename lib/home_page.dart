@@ -80,7 +80,7 @@ class _HomePageState extends State<HomePage> {
   bool _confirmingExit = false;
 
   // SLOT-01 layanan latar belakang
-  void _syncBackground() {
+  void _syncBackground({bool again = false}) {
     final count = _allSessions
         .whereType<SshSession>()
         .where(
@@ -90,7 +90,7 @@ class _HomePageState extends State<HomePage> {
                   s.status == SessionStatus.waiting),
         )
         .length;
-    unawaited(BackgroundSessions.update(count, _prefs.language.strings));
+    unawaited(BackgroundSessions.update(count, _prefs.language.strings, again));
   }
 
   void _onPrefsChanged() {
@@ -106,6 +106,7 @@ class _HomePageState extends State<HomePage> {
     for (final s in _allSessions.whereType<SshSession>()) {
       s.onAppResumed();
     }
+    _syncBackground(again: true);
   }
 
   void _disconnectAllSsh() {

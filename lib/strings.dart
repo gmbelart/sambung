@@ -495,6 +495,7 @@ abstract class Strings {
   String forwardsInUseByOther(int port);
   String forwardsInUseBySambung(int port);
   String get forwardsServerRefused;
+  String get forwardsHeldByOldConnection;
   String forwardsPermissionDenied(int port);
   String forwardsOpenFailed(String detail);
   String forwardsTargetUnreachable(String target);

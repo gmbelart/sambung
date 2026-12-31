@@ -195,6 +195,9 @@ void main() {
   }, skip: skip);
 
   test('jaringan hilang diam-diam: port remote terbuka lagi', () async {
+    final delays = PortForwards.retryDelays;
+    PortForwards.retryDelays = const [Duration(milliseconds: 300)];
+    addTearDown(() => PortForwards.retryDelays = delays);
     final remote = await freePort();
     final target = await ServerSocket.bind('127.0.0.1', 0);
     target.listen((s) => s.listen(s.add, onError: (_) {}));
@@ -233,7 +236,11 @@ void main() {
       await until(() => s.status == SessionStatus.waiting, 'terdeteksi');
       await until(() => s.status == SessionStatus.connected, 'tersambung');
       await until(
-        () => s.forwards.entries.single.status != ForwardStatus.opening,
+        () => s.forwards.entries.single.status == ForwardStatus.failed,
+      );
+      expect(
+        s.forwards.entries.single.error!(Language.id.strings),
+        Language.id.strings.forwardsHeldByOldConnection,
       );
     } finally {
       for (final pid in frozen) {
@@ -264,6 +271,31 @@ void main() {
     await files.upload(src, link.path, onProgress: (_, _) {});
     expect(FileSystemEntity.isLinkSync(link.path), isTrue);
     expect(real.readAsStringSync(), 'baru');
+  }, skip: skip);
+
+  test('nama yang sudah dipesan antrean dianggap bentrok', () async {
+    final s = await open(await put(copy(a.host('x'), 'pesan')));
+    final files = await SftpRemoteFiles.open(s.client!);
+    var asked = 0;
+    final path = await resolveUploadTarget(files, dir.path, 'baru.txt', (
+      _,
+    ) async {
+      asked++;
+      return ConflictChoice.keepBoth;
+    }, taken: (p) => p == '${dir.path}/baru.txt');
+    expect(asked, 1);
+    expect(path, '${dir.path}/baru (2).txt');
+  }, skip: skip);
+
+  test('file baru biasa dan tautan rusak tetap bisa diunggah', () async {
+    final s = await open(await put(copy(a.host('x'), 'biasa')));
+    final files = await SftpRemoteFiles.open(s.client!);
+    final src = File('${dir.path}/baru')..writeAsStringSync('baru');
+    Link('${dir.path}/rusak').createSync('${dir.path}/tidak-ada');
+    for (final name in ['belum-ada', 'rusak']) {
+      await files.upload(src, '${dir.path}/$name', onProgress: (_, _) {});
+      expect(File('${dir.path}/$name').readAsStringSync(), 'baru');
+    }
   }, skip: skip);
 
   for (final how in ['putus', 'tab ditutup', 'dibatalkan']) {

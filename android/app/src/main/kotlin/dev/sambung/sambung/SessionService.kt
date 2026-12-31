@@ -53,6 +53,13 @@ class SessionServiceHandler(
     private fun update(count: Int, body: String, disconnectLabel: String, channelName: String) {
         val context = activity.applicationContext
         if (count <= 0) {
+            // Menghentikan layanan sebelum startForeground dipanggil membuat
+            // Android menutup paksa aplikasi. Tunggu sampai layanannya mulai.
+            if (SessionService.starting) {
+                SessionService.stopWhenStarted = true
+                return
+            }
+            SessionService.running = false
             try {
                 context.stopService(Intent(context, SessionService::class.java))
             } catch (_: Exception) {
@@ -61,6 +68,7 @@ class SessionServiceHandler(
             return
         }
 
+        SessionService.stopWhenStarted = false
         requestNotificationPermissionOnce()
 
         if (SessionService.running) {
@@ -74,6 +82,7 @@ class SessionServiceHandler(
             putExtra(SessionService.EXTRA_DISCONNECT_LABEL, disconnectLabel)
             putExtra(SessionService.EXTRA_CHANNEL_NAME, channelName)
         }
+        SessionService.starting = true
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -81,6 +90,7 @@ class SessionServiceHandler(
                 context.startService(intent)
             }
         } catch (_: Exception) {
+            SessionService.starting = false
             // Android 12+ menolak startForegroundService dari latar belakang.
             // Jangan sampai memutus sesi atau menutup aplikasi.
         }
@@ -147,6 +157,8 @@ class SessionService : Service() {
             running = false
             stopSelf()
         }
+        starting = false
+        if (stopWhenStarted) stopNow()
         return START_NOT_STICKY
     }
 
@@ -162,6 +174,7 @@ class SessionService : Service() {
     }
 
     private fun stopNow() {
+        stopWhenStarted = false
         running = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -184,6 +197,13 @@ class SessionService : Service() {
 
         @Volatile
         var running: Boolean = false
+
+        /** startForegroundService sudah dipanggil, startForeground belum. */
+        @Volatile
+        var starting: Boolean = false
+
+        @Volatile
+        var stopWhenStarted: Boolean = false
 
         @Volatile
         var onDisconnectAll: (() -> Unit)? = null

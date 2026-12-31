@@ -820,6 +820,12 @@ class _FilesPageState extends State<FilesPage> {
 
     final targetDir = _currentPath;
     final files = _files!;
+    Iterable<Transfer> uploadsTo(String path) => _queue.items.where(
+      (t) =>
+          t.isActive &&
+          t.direction == TransferDirection.upload &&
+          t.remotePath == path,
+    );
     for (final item in picked) {
       if (!mounted || !_canAct) break;
       final String? remotePath;
@@ -829,12 +835,17 @@ class _FilesPageState extends State<FilesPage> {
           targetDir,
           item.name,
           _askConflict,
+          taken: (path) => uploadsTo(path).isNotEmpty,
         );
       } catch (e) {
         if (mounted) _showSnack(explain(mapRemoteFileError(e), context.tr));
         continue;
       }
       if (remotePath == null || !mounted || !_canAct) continue;
+      // Pengguna memilih Ganti, jadi unggahan lama ke nama ini tidak perlu.
+      for (final t in uploadsTo(remotePath).toList()) {
+        t.cancel();
+      }
 
       var total = 0;
       try {
