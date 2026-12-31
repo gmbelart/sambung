@@ -246,7 +246,20 @@ void main() {
   });
 
   tearDown(() {
-    if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    for (var i = 0; i < 5; i++) {
+      try {
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+        return;
+      } on FileSystemException {
+        if (!Platform.isWindows) rethrow;
+        sleep(const Duration(milliseconds: 50));
+      }
+    }
+    try {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    } on FileSystemException {
+      if (!Platform.isWindows) rethrow;
+    }
   });
 
   _FakeRemoteFiles sampleFiles() => _FakeRemoteFiles(
@@ -723,7 +736,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(downloadedTo, isNotNull);
-    expect(downloadedTo!.path, '${tempDir.path}/notes (2).txt');
+    expect(
+      downloadedTo!.path,
+      '${tempDir.path}${Platform.pathSeparator}notes (2).txt',
+    );
     expect(existing.readAsStringSync(), 'lokal-lama');
     expect(downloadedTo!.readAsStringSync(), 'dari-server');
     expect(find.text(tr.filesTransferDone), findsOneWidget);

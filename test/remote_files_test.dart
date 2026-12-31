@@ -575,7 +575,10 @@ void main() {
           dlTarget,
           (_) async => ConflictChoice.keepBoth,
         );
-        expect(dlBoth!.path, '${localDir.path}/dl (2).txt');
+        expect(
+          dlBoth!.path,
+          '${localDir.path}${Platform.pathSeparator}dl (2).txt',
+        );
         await files.download(
           existingRemote.path,
           dlBoth,

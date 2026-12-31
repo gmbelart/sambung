@@ -225,17 +225,24 @@ Future<String> uniqueRemoteName(
 File uniqueLocalFile(File target) {
   if (!target.existsSync()) return target;
   final dir = target.parent.path;
-  final sep = Platform.pathSeparator;
   final rawName = _localBaseName(target.path);
   final safeName = sanitizeLocalFilename(rawName);
-  final name = numberedName(safeName, (c) => File('$dir$sep$c').existsSync());
-  return File('$dir$sep$name');
+  final name = numberedName(
+    safeName,
+    (c) => File(_joinLocal(dir, c)).existsSync(),
+  );
+  return File(_joinLocal(dir, name));
 }
 
 /// Memastikan berkas unduhan memakai nama yang sudah dibersihkan di dalam [dir].
 File safeLocalFileIn(Directory dir, String remoteName) {
   final clean = sanitizeLocalFilename(remoteName);
-  return File('${dir.path}${Platform.pathSeparator}$clean');
+  return File(_joinLocal(dir.path, clean));
+}
+
+String _joinLocal(String dir, String name) {
+  final sep = Platform.pathSeparator;
+  return dir.endsWith(sep) ? '$dir$name' : '$dir$sep$name';
 }
 
 (String, String) _splitExtension(String name) {
