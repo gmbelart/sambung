@@ -204,6 +204,8 @@ class FilesPage extends StatefulWidget {
     this.isSessionConnected,
     this.sessionListenable,
     this.registerClose,
+    this.onDismiss,
+    this.onBindClose,
     this.picker = const SystemFilePickerBridge(),
     this.isDialog = false,
   });
@@ -214,6 +216,8 @@ class FilesPage extends StatefulWidget {
   final bool Function()? isSessionConnected;
   final Listenable? sessionListenable;
   final VoidCallback Function(VoidCallback onClose)? registerClose;
+  final VoidCallback? onDismiss;
+  final void Function(VoidCallback requestClose)? onBindClose;
   final FilePickerBridge picker;
   final bool isDialog;
 
@@ -227,6 +231,7 @@ class FilesPage extends StatefulWidget {
     FilePickerBridge picker = const SystemFilePickerBridge(),
   }) {
     final narrow = MediaQuery.sizeOf(context).width < narrowWidth;
+    final outerNav = Navigator.of(context);
     final opener =
         openRemote ??
         () {
@@ -237,27 +242,60 @@ class FilesPage extends StatefulWidget {
           return SftpRemoteFiles.open(client);
         };
 
-    Widget wrap(Widget child) => Localizations.override(
-      context: context,
-      delegates: GlobalMaterialLocalizations.delegates,
-      child: Theme(
-        data: _filesTheme(brightness),
-        child: ScaffoldMessenger(child: child),
-      ),
-    );
+    var dismissed = false;
+    void dismissOuter() {
+      if (dismissed) return;
+      dismissed = true;
+      if (outerNav.canPop()) outerNav.pop();
+    }
+
+    Widget buildScoped(Widget Function(void Function(VoidCallback) bind) body) {
+      final innerNav = GlobalKey<NavigatorState>();
+      VoidCallback? requestClose;
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          final nav = innerNav.currentState;
+          if (nav != null && nav.canPop()) {
+            nav.pop();
+          } else {
+            (requestClose ?? dismissOuter)();
+          }
+        },
+        child: Localizations.override(
+          context: context,
+          delegates: GlobalMaterialLocalizations.delegates,
+          child: Theme(
+            data: _filesTheme(brightness),
+            child: ScaffoldMessenger(
+              child: Navigator(
+                key: innerNav,
+                onGenerateRoute: (_) => PageRouteBuilder<void>(
+                  transitionDuration: Duration.zero,
+                  pageBuilder: (_, _, _) => body((cb) => requestClose = cb),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     if (narrow) {
-      return Navigator.of(context).push<void>(
+      return outerNav.push<void>(
         PageRouteBuilder<void>(
           fullscreenDialog: true,
           transitionDuration: const Duration(milliseconds: 200),
           reverseTransitionDuration: const Duration(milliseconds: 180),
-          pageBuilder: (_, _, _) => wrap(
-            FilesPage(
+          pageBuilder: (_, _, _) => buildScoped(
+            (bind) => FilesPage(
               title: title,
               session: session,
               openRemote: opener,
               picker: picker,
+              onDismiss: dismissOuter,
+              onBindClose: bind,
               isDialog: false,
             ),
           ),
@@ -272,8 +310,8 @@ class FilesPage extends StatefulWidget {
       barrierDismissible: false,
       barrierColor: Colors.black54,
       transitionDuration: const Duration(milliseconds: 150),
-      pageBuilder: (_, _, _) => wrap(
-        Dialog(
+      pageBuilder: (_, _, _) => buildScoped(
+        (bind) => Dialog(
           insetPadding: const EdgeInsets.all(24),
           clipBehavior: Clip.antiAlias,
           child: ConstrainedBox(
@@ -283,6 +321,8 @@ class FilesPage extends StatefulWidget {
               session: session,
               openRemote: opener,
               picker: picker,
+              onDismiss: dismissOuter,
+              onBindClose: bind,
               isDialog: true,
             ),
           ),
@@ -343,6 +383,7 @@ class _FilesPageState extends State<FilesPage> {
   @override
   void initState() {
     super.initState();
+    widget.onBindClose?.call(() => unawaited(_requestClose()));
     _listenable = widget.sessionListenable ?? widget.session;
     _listenable?.addListener(_onSessionChanged);
     if (widget.registerClose != null) {
@@ -366,6 +407,15 @@ class _FilesPageState extends State<FilesPage> {
     super.dispose();
   }
 
+  void _dismissSelf() {
+    if (widget.onDismiss != null) {
+      widget.onDismiss!();
+      return;
+    }
+    final nav = Navigator.maybeOf(context);
+    if (nav != null && nav.canPop()) nav.pop();
+  }
+
   void _onSessionClosed() {
     if (_forceClosing) return;
     _forceClosing = true;
@@ -373,8 +423,7 @@ class _FilesPageState extends State<FilesPage> {
     unawaited(_files?.close().catchError((_) {}));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final nav = Navigator.maybeOf(context);
-      if (nav != null && nav.canPop()) nav.pop();
+      _dismissSelf();
     });
   }
 
@@ -530,7 +579,7 @@ class _FilesPageState extends State<FilesPage> {
   Future<void> _requestClose() async {
     if (_forceClosing || _confirmingClose) return;
     if (!_queue.hasActive) {
-      Navigator.of(context).pop();
+      _dismissSelf();
       return;
     }
     _confirmingClose = true;
@@ -540,6 +589,7 @@ class _FilesPageState extends State<FilesPage> {
       final ok =
           await showDialog<bool>(
             context: context,
+            useRootNavigator: false,
             builder: (ctx) => AlertDialog(
               icon: Icon(Icons.warning_amber_rounded, color: c.error),
               title: Text(tr.filesCloseBusyTitle),
@@ -564,7 +614,7 @@ class _FilesPageState extends State<FilesPage> {
       if (ok && mounted) {
         _forceClosing = true;
         _queue.cancelAll();
-        Navigator.of(context).pop();
+        _dismissSelf();
       }
     } finally {
       _confirmingClose = false;
@@ -650,6 +700,7 @@ class _FilesPageState extends State<FilesPage> {
     final ok =
         await showDialog<bool>(
           context: context,
+          useRootNavigator: false,
           builder: (ctx) => AlertDialog(
             icon: Icon(Icons.warning_amber_rounded, color: c.error),
             title: Text(tr.filesDeleteTitle(shown)),
@@ -690,6 +741,7 @@ class _FilesPageState extends State<FilesPage> {
     // Bila penghitungan cepat, dialog langsung tertutup setelah selesai.
     await showDialog<void>(
       context: context,
+      useRootNavigator: false,
       barrierDismissible: false,
       builder: (ctx) {
         countFuture.then(
@@ -739,6 +791,7 @@ class _FilesPageState extends State<FilesPage> {
     final tr = context.tr;
     return showDialog<ConflictChoice>(
       context: context,
+      useRootNavigator: false,
       builder: (ctx) => AlertDialog(
         title: Text(tr.filesConflictTitle),
         content: Text(tr.filesConflictBody(displayRemoteName(name))),
@@ -888,6 +941,7 @@ class _FilesPageState extends State<FilesPage> {
     String initial = '',
   }) => showDialog<String>(
     context: context,
+    useRootNavigator: false,
     builder: (_) => _NameDialog(
       title: title,
       label: label,
@@ -937,6 +991,7 @@ class _FilesPageState extends State<FilesPage> {
     final c = Theme.of(context).colorScheme;
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: false,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,

@@ -988,6 +988,14 @@ void main() {
         await settle();
         expect(find.byType(FilesPage), findsOneWidget);
 
+        // Dialog di dalam FilesPage (mis. Folder baru) harus terbuka rapi
+        // meski SambungApp memakai flutter/material.dart.
+        await tester.tap(find.byTooltip(tr.filesNewFolder));
+        await settle();
+        expect(find.text(tr.filesFolderName), findsOneWidget);
+        await tester.tap(find.text(tr.cancel));
+        await settle();
+
         // Tutup dialog FilesPage.
         await tester.tap(find.byTooltip(tr.close).last);
         await settle();
